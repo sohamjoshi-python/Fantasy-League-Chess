@@ -61,7 +61,7 @@ function App() {
       <GoogleAnalyticsPageViews />
       <PwaLinkCapture />
       <NewUserRedirect />
-      <div className="min-h-screen flex flex-col w-full">
+      <div className="min-h-screen flex flex-col w-full min-w-0">
         <Navbar />
         <main className="flex-1 w-full px-0 py-0">
           <Suspense fallback={<div className="flex items-center justify-center py-24"><LoadingSpinner size="lg" /></div>}>

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, Coins, AlertCircle } from 'lucide-react';
+import AppDialog, { DialogClose } from './ui/AppDialog';
 import { createTrade } from '../lib/supabase';
 import { publicErrorMessage } from '../lib/publicError';
 import { ChessPlayer } from '../types';
@@ -51,20 +52,17 @@ export default function TradeModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6">
+    <AppDialog open onClose={onClose} labelledBy="trade-player-title">
+      <div className="p-6">
         {/* Header */}
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center space-x-2">
-            <Coins className="w-6 h-6 text-yellow-500" />
-            <h3 className="text-lg font-semibold text-gray-900">Trade Player</h3>
+            <Coins className="w-6 h-6 text-yellow-500" aria-hidden="true" />
+            <h1 id="trade-player-title" className="text-lg font-semibold text-gray-900 tracking-tight">Trade Player</h1>
           </div>
-          <button
-            onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <DialogClose className="text-gray-400 hover:text-gray-600 transition-colors min-h-11 min-w-11">
+            <X className="w-5 h-5" aria-hidden="true" />
+          </DialogClose>
         </div>
 
         {/* Player Info */}
@@ -83,11 +81,12 @@ export default function TradeModal({
               <input
                 type="number"
                 id="price"
+                inputMode="numeric"
                 value={price}
                 onChange={(e) => setPrice(parseInt(e.target.value) || 0)}
                 min="1"
                 max="100"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg"
                 placeholder="Enter price in coins"
                 required
               />
@@ -138,6 +137,6 @@ export default function TradeModal({
           </div>
         </form>
       </div>
-    </div>
+    </AppDialog>
   );
 }

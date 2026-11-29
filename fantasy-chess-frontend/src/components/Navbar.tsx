@@ -1,6 +1,6 @@
 import * as React from 'react'
 import * as ReactDOM from 'react-dom'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { ArrowLeft, LogIn, UserPlus, HelpCircle, Bell, Menu, X } from 'lucide-react'
@@ -27,6 +27,7 @@ const Navbar: React.FC = () => {
     }
     navigate(appHome);
   };
+  const dropdownRef = useRef<HTMLDivElement>(null)
   const [showDropdown, setShowDropdown] = useState(false);
   const [showInbox, setShowInbox] = useState(false);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
@@ -101,6 +102,29 @@ const Navbar: React.FC = () => {
     setShowMobileMenu(false);
   }, [location.pathname]);
 
+  useEffect(() => {
+    if (!showDropdown && !showMobileMenu) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowDropdown(false)
+        setShowMobileMenu(false)
+      }
+    }
+    const onPointer = (event: PointerEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setShowDropdown(false)
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onPointer)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onPointer)
+    }
+  }, [showDropdown, showMobileMenu])
+
+  const currentIf = (path: string) => (location.pathname === path ? 'page' : undefined)
+
   const handleTutorialNav = (event: React.MouseEvent) => {
     if (!isTutorial) return;
     event.preventDefault();
@@ -116,9 +140,9 @@ const Navbar: React.FC = () => {
   }
 
   return (
-    <nav className="bg-white shadow-lg sticky top-0 z-50 border-b-2 border-royalBlue pt-[env(safe-area-inset-top)]">
+    <header className="app-header">
       <div className="max-w-7xl mx-auto px-4">
-        <div className="flex justify-between h-16">
+        <div className="flex justify-between min-h-16 items-center gap-2">
           {/* Logo Section */}
           <div className="flex items-center min-w-0">
             {showBack && (
@@ -140,17 +164,19 @@ const Navbar: React.FC = () => {
           </div>
 
           {/* Desktop Navigation */}
-          <div className="hidden lg:flex items-center space-x-4">
+          <nav className="hidden lg:flex items-center gap-4 flex-wrap" aria-label="Primary">
             {user ? (
               <>
                 <Link
                   to="/avatar-shop"
+                  aria-current={currentIf('/avatar-shop')}
                   className="text-neutral-700 hover:text-royalBlue hover:underline hover:underline-offset-4 px-3 py-2 rounded-md text-sm font-medium transition-colors"
                 >
                   Avatar Shop
                 </Link>
                 <Link
                   to="/leaderboard"
+                  aria-current={currentIf('/leaderboard')}
                   onClick={handleTutorialNav}
                   className="text-neutral-700 hover:text-royalBlue hover:underline hover:underline-offset-4 px-3 py-2 rounded-md text-sm font-medium transition-colors"
                 >
@@ -158,17 +184,20 @@ const Navbar: React.FC = () => {
                 </Link>
                 <Link
                   to="/help"
+                  aria-current={currentIf('/help')}
                   className="text-neutral-700 hover:text-royalBlue hover:underline hover:underline-offset-4 px-3 py-2 rounded-md text-sm font-medium flex items-center transition-colors"
                 >
-                  <HelpCircle className="h-4 w-4 mr-1" />
+                  <HelpCircle className="h-4 w-4 mr-1" aria-hidden="true" />
                   Help
                 </Link>
 
                 <button
+                  type="button"
                   onClick={() => setShowInbox(true)}
+                  aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
                   className="relative text-neutral-700 hover:text-royalBlue px-3 py-2 rounded-md text-sm font-medium transition-colors"
                 >
-                  <Bell className="h-5 w-5" />
+                  <Bell className="h-5 w-5" aria-hidden="true" />
                   {unreadCount > 0 && (
                     <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs font-bold px-1.5 py-0.5 rounded-full min-w-[18px] flex items-center justify-center">
                       {unreadCount > 99 ? '99+' : unreadCount}
@@ -176,11 +205,14 @@ const Navbar: React.FC = () => {
                   )}
                 </button>
 
-                <div className="relative ml-4">
+                <div className="relative ml-4" ref={dropdownRef}>
                   <button
-                    className="flex items-center gap-2 px-3 py-2 rounded hover:bg-neutral-100 focus:outline-none"
+                    type="button"
+                    className="flex items-center gap-2 px-3 py-2 rounded hover:bg-neutral-100"
+                    aria-expanded={showDropdown}
+                    aria-controls="account-menu"
+                    aria-haspopup="true"
                     onClick={() => setShowDropdown((prev) => !prev)}
-                    onBlur={() => setTimeout(() => setShowDropdown(false), 150)}
                   >
                     <span className="inline-block min-w-[7rem] text-right font-semibold text-neutral-900">
                       {shownName || <span className="inline-block h-4 w-24 animate-pulse rounded bg-neutral-200" />}
@@ -188,7 +220,7 @@ const Navbar: React.FC = () => {
                     <svg className="w-4 h-4 text-neutral-500" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M19 9l-7 7-7-7"/></svg>
                   </button>
                   {showDropdown && (
-                    <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-50 border border-gray-200">
+                    <div id="account-menu" className="absolute right-0 mt-2 w-48 origin-top-right rounded-md border border-gray-200 bg-white py-1 shadow-lg z-50 app-material">
                       <Link to="/profile" onClick={() => setShowDropdown(false)} className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Profile</Link>
                       <Link to="/dashboard" onClick={() => setShowDropdown(false)} className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Dashboard</Link>
                       <Link to="/join-league" onClick={() => setShowDropdown(false)} className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Join League</Link>
@@ -218,16 +250,18 @@ const Navbar: React.FC = () => {
                 </Link>
               </div>
             )}
-          </div>
+          </nav>
 
           {/* Mobile Menu Button & Notification Bell */}
           <div className="lg:hidden flex items-center space-x-2">
             {user ? (
               <button
+                type="button"
                 onClick={() => setShowInbox(true)}
-                className="relative text-neutral-700 hover:text-royalBlue p-2 rounded-md transition-colors"
+                aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+                className="relative text-neutral-700 hover:text-royalBlue p-2 rounded-md transition-colors min-h-11 min-w-11"
               >
-                <Bell className="h-6 w-6" />
+                <Bell className="h-6 w-6" aria-hidden="true" />
                 {unreadCount > 0 && (
                   <span className="absolute top-0 right-0 bg-red-500 text-white text-xs font-bold px-1.5 py-0.5 rounded-full min-w-[18px] flex items-center justify-center">
                     {unreadCount > 99 ? '99+' : unreadCount}
@@ -243,17 +277,25 @@ const Navbar: React.FC = () => {
               </Link>
             )}
             <button
+              type="button"
               onClick={() => setShowMobileMenu(!showMobileMenu)}
-              className="text-neutral-700 hover:text-royalBlue p-2 rounded-md transition-colors"
+              aria-expanded={showMobileMenu}
+              aria-controls="mobile-primary-menu"
+              aria-label={showMobileMenu ? 'Close menu' : 'Open menu'}
+              className="text-neutral-700 hover:text-royalBlue p-2 rounded-md transition-colors min-h-11 min-w-11"
             >
-              {showMobileMenu ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+              {showMobileMenu ? <X className="h-6 w-6" aria-hidden="true" /> : <Menu className="h-6 w-6" aria-hidden="true" />}
             </button>
           </div>
         </div>
 
         {/* Mobile Menu */}
         {showMobileMenu && (
-          <div className="lg:hidden max-h-[calc(100svh-4rem)] overflow-y-auto overscroll-contain border-t border-gray-200 py-4 space-y-2">
+          <nav
+            id="mobile-primary-menu"
+            aria-label="Primary"
+            className="lg:hidden max-h-[calc(100dvh-4rem-env(safe-area-inset-top,0px))] overflow-y-auto overscroll-contain border-t border-gray-200 py-4 space-y-2 origin-top"
+          >
             {user ? (
               <>
                 <div className="px-4 py-2 border-b border-gray-200 mb-2">
@@ -263,6 +305,7 @@ const Navbar: React.FC = () => {
                 </div>
                 <Link
                   to="/dashboard"
+                  aria-current={currentIf('/dashboard')}
                   className="block px-4 py-2 text-neutral-700 hover:bg-gray-100 hover:text-royalBlue rounded-md transition-colors"
                   onClick={() => setShowMobileMenu(false)}
                 >
@@ -360,7 +403,7 @@ const Navbar: React.FC = () => {
                 </Link>
               </>
             )}
-          </div>
+          </nav>
         )}
       </div>
 
@@ -380,11 +423,11 @@ const Navbar: React.FC = () => {
           isOpen={showInbox} 
           onClose={() => {
             setShowInbox(false);
-            loadUnreadCount(); // Refresh count when closing
+            loadUnreadCount();
           }} 
         />
       )}
-    </nav>
+    </header>
   )
 }
 

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import React from 'react';
-import { supabase } from '../lib/supabase';
+import { supabase, tuesdayGamesImported } from '../lib/supabase';
 import { CoinTransaction, calculatePlayerPrice, getPlayerTier } from '../types/coin-system';
 import { useAuth } from '../contexts/AuthContext';
 import { MarketplaceSkeleton } from './ui/LoadingSpinner';
@@ -586,26 +586,7 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
     return getWeekStartMonday()
   }
 
-  const hasImportedGamesForWeek = async (weekStartDate: string) => {
-    const [year, month, day] = weekStartDate.split('-').map(Number)
-    const tuesday = new Date(Date.UTC(year, month - 1, day + 1))
-    const yyyy = tuesday.getUTCFullYear()
-    const mm = String(tuesday.getUTCMonth() + 1).padStart(2, '0')
-    const dd = String(tuesday.getUTCDate()).padStart(2, '0')
-    const gameDate = `${yyyy}.${mm}.${dd}`
-
-    const { count, error } = await supabase
-      .from('games')
-      .select('id', { count: 'exact', head: true })
-      .eq('date', gameDate)
-
-    if (error) {
-      console.error('Error checking imported games for lineup lock:', error)
-      return false
-    }
-
-    return (count || 0) > 0
-  }
+  const hasImportedGamesForWeek = tuesdayGamesImported
 
   const getEditableLineupWeekStart = async () => {
     const currentWeek = getCurrentWeekStart()

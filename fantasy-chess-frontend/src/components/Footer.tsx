@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 
 const Footer: React.FC = () => {
   return (
-    <footer className="bg-neutral-50 border-t border-neutral-200 mt-auto">
+    <footer className="bg-neutral-50 border-t border-neutral-200 mt-auto pb-[max(1.5rem,env(safe-area-inset-bottom,0px))]">
       <div className="max-w-7xl mx-auto px-4 py-6">
         <div className="flex flex-col md:flex-row justify-between items-center gap-4">
           <div className="flex items-center">

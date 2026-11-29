@@ -47,6 +47,9 @@ fantasy-chess-frontend/scripts/vapid.local.json
 **/.branches/
 **/.env.keys
 
+# Local Cursor agent skills
+.agents/
+
 # Logs / OS / editors
 logs/
 *.log

@@ -48,6 +48,10 @@ export const SmoothTransition: React.FC<SmoothTransitionProps> = ({
   duration = 300,
   direction = 'fade'
 }) => {
+  const reduceMotion = typeof window !== 'undefined'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const motionDirection = reduceMotion ? 'fade' : direction
+  const motionDuration = reduceMotion ? Math.min(duration, 200) : duration
   const [isVisible, setIsVisible] = useState(delay <= 0);
   const [isExiting] = useState(false);
 
@@ -65,7 +69,7 @@ export const SmoothTransition: React.FC<SmoothTransitionProps> = ({
   }, [delay]);
 
 
-  const classes = transitionClasses[direction];
+  const classes = transitionClasses[motionDirection];
   const currentClass = isExiting 
     ? classes.exitActive 
     : isVisible 
@@ -75,7 +79,7 @@ export const SmoothTransition: React.FC<SmoothTransitionProps> = ({
   return (
     <div 
       className={`${currentClass} ${className}`}
-      style={{ transitionDuration: `${duration}ms` }}
+      style={{ transitionDuration: `${motionDuration}ms` }}
     >
       {children}
     </div>

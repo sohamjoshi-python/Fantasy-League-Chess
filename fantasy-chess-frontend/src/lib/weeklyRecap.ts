@@ -115,7 +115,7 @@ export async function fetchWeeklyRecap(
 
   const playerIds = mine.player_ids || []
   const { data: playerData, error: playerError } = playerIds.length
-    ? await supabase.from('chess_players').select('*').in('id', playerIds)
+    ? await supabase.from('chess_players').select('id, name').in('id', playerIds)
     : { data: [], error: null }
   if (playerError) throw playerError
   const lineupPlayers = (playerData || []) as Array<{ id: string; name: string; title?: string | null }>

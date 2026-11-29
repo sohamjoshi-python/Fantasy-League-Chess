@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { X, CheckCircle, XCircle, Clock, Coins } from 'lucide-react';
+import AppDialog, { DialogClose } from './ui/AppDialog';
 import { acceptTrade, markNotificationSeen } from '../lib/supabase';
 import { publicErrorMessage } from '../lib/publicError';
 import { TradeNotificationWithDetails } from '../types';
@@ -55,20 +56,17 @@ export default function TradeNotificationPopup({
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6">
+    <AppDialog open onClose={handleClose} labelledBy="trade-offer-title">
+      <div className="p-6">
         {/* Header */}
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center space-x-2">
-            <Coins className="w-6 h-6 text-yellow-500" />
-            <h3 className="text-lg font-semibold text-gray-900">Trade Offer</h3>
+            <Coins className="w-6 h-6 text-yellow-500" aria-hidden="true" />
+            <h1 id="trade-offer-title" className="text-lg font-semibold text-gray-900 tracking-tight">Trade Offer</h1>
           </div>
-          <button
-            onClick={handleClose}
-            className="text-gray-400 hover:text-gray-600 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <DialogClose className="text-gray-400 hover:text-gray-600 transition-colors min-h-11 min-w-11">
+            <X className="w-5 h-5" aria-hidden="true" />
+          </DialogClose>
         </div>
 
         {/* Trade Details */}
@@ -133,6 +131,6 @@ export default function TradeNotificationPopup({
           </div>
         </div>
       </div>
-    </div>
+    </AppDialog>
   );
 }

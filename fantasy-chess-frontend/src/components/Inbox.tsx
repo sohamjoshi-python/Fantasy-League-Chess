@@ -5,6 +5,7 @@ import { fetchNotifications, markNotificationAsRead, markAllNotificationsAsRead,
 import { Notification } from '../types';
 import { useNavigate } from 'react-router-dom';
 import { Bell, Check, Trash2, Calendar, Trophy, Users, Play, Award, UserX, UserPlus, Repeat } from 'lucide-react';
+import AppDialog, { DialogClose } from './ui/AppDialog';
 
 interface InboxProps {
   isOpen: boolean;
@@ -119,16 +120,13 @@ const Inbox: React.FC<InboxProps> = ({ isOpen, onClose }) => {
     navigate(link);
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end sm:items-center justify-center z-50 p-0 sm:p-4">
-      <div className="bg-white rounded-t-lg sm:rounded-lg shadow-xl w-full max-w-2xl max-h-[85dvh] flex flex-col">
+    <AppDialog open={isOpen} onClose={onClose} labelledBy="inbox-title" sheet>
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-gray-200">
           <div className="flex items-center space-x-3">
-            <Bell className="w-6 h-6 text-royalBlue" />
-            <h2 className="text-xl font-bold text-gray-900">Inbox</h2>
+            <Bell className="w-6 h-6 text-royalBlue" aria-hidden="true" />
+            <h1 id="inbox-title" className="text-xl font-bold text-gray-900 tracking-tight">Inbox</h1>
             {unreadCount > 0 && (
               <span className="bg-red-500 text-white text-xs font-bold px-2 py-1 rounded-full">
                 {unreadCount}
@@ -144,17 +142,14 @@ const Inbox: React.FC<InboxProps> = ({ isOpen, onClose }) => {
                 Mark all read
               </button>
             )}
-            <button
-              onClick={onClose}
-              className="text-gray-400 hover:text-gray-600"
-            >
+            <DialogClose className="text-gray-400 hover:text-gray-600 min-h-11 min-w-11">
               ✕
-            </button>
+            </DialogClose>
           </div>
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 min-h-0 overflow-y-auto p-6">
           {loading ? (
             <div className="flex items-center justify-center h-32">
               <div className="text-gray-500">Loading notifications...</div>
@@ -208,16 +203,18 @@ const Inbox: React.FC<InboxProps> = ({ isOpen, onClose }) => {
                           {!notification.is_read && (
                             <button
                               onClick={() => handleMarkAsRead(notification.id)}
-                              className="p-1 text-gray-400 hover:text-green-600 transition-colors"
+                              className="p-1 text-gray-400 hover:text-green-600 transition-colors min-h-11 min-w-11"
                               title="Mark as read"
+                              aria-label="Mark as read"
                             >
                               <Check className="w-4 h-4" />
                             </button>
                           )}
                           <button
                             onClick={() => handleDelete(notification.id)}
-                            className="p-1 text-gray-400 hover:text-red-600 transition-colors"
-                            title="Delete notification"
+                            className="p-1 text-gray-400 hover:text-red-600 transition-colors min-h-11 min-w-11"
+                              title="Delete notification"
+                              aria-label="Delete notification"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -230,8 +227,7 @@ const Inbox: React.FC<InboxProps> = ({ isOpen, onClose }) => {
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </AppDialog>
   );
 };
 

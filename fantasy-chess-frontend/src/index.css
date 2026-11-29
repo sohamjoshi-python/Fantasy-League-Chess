@@ -4,31 +4,306 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Global styles for better responsive design */
+:root {
+  --target-size: 24px;
+  --app-header-height: 4rem;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --gold: #d97706;
+  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  color-scheme: light;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
+}
+
+html {
+  overflow-x: auto;
+  overscroll-behavior: none;
+  overscroll-behavior-x: none;
+  scroll-padding-top: calc(var(--app-header-height) + var(--safe-top));
+  scroll-padding-bottom: calc(3.5rem + var(--safe-bottom));
+}
+
 html, body {
   height: 100%;
   margin: 0;
   padding: 0;
 }
 
-html {
-  /* A few pixels of sideways overflow makes iOS Safari pan diagonally while scrolling. */
-  overflow-x: clip;
-  overscroll-behavior-x: none;
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: auto;
+  overflow-wrap: break-word;
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+  font-family: Inter, system-ui, sans-serif;
+  background: #ffffff;
+  color: #111827;
 }
 
-/* 100vh on iPhone includes the area behind the Safari toolbar, so the page jumps as the bar shows and hides. */
-@supports (min-height: 100svh) {
-  .min-h-screen {
-    min-height: 100svh;
-  }
+#root {
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
 
-  .h-screen {
-    height: 100svh;
+.min-h-screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.h-screen {
+  height: 100vh;
+  height: 100dvh;
+}
+
+img, video {
+  max-inline-size: 100%;
+  block-size: auto;
+}
+
+:where(a, code) {
+  overflow-wrap: anywhere;
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
+}
+
+p, li {
+  text-wrap: pretty;
+}
+
+:where(button, select, textarea, input:not([type='checkbox'], [type='radio']), [role='button'], nav a, label:has(input[type='checkbox'], input[type='radio'])) {
+  min-block-size: var(--target-size);
+}
+
+:where([role='button'], nav a, label:has(input[type='checkbox'], input[type='radio'])) {
+  display: inline-flex;
+  align-items: center;
+}
+
+button, a, [role='button'] {
+  touch-action: manipulation;
+}
+
+button, [role='button'], .tab, .chip {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+input, textarea, select {
+  color: #111827;
+}
+
+@media (pointer: coarse) {
+  input, textarea, select {
+    font-size: 1rem;
   }
 }
 
-/* Dialogs should scroll inside themselves and leave the page still. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+:where(button, [role='button']):not(:disabled) {
+  transition: transform 100ms ease-out, background-color 100ms ease-out, box-shadow 150ms ease-out, color 100ms ease-out;
+}
+
+:where(button, [role='button']):not(:disabled):active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :where(button, [role='button']):not(:disabled):hover {
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
+  }
+}
+
+.app-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 50;
+  padding-top: var(--safe-top);
+  background: rgba(255, 255, 255, 0.72);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid rgba(79, 127, 251, 0.35);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.45) inset;
+}
+
+.app-material {
+  background: rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .app-header,
+  .app-material,
+  .app-dialog {
+    background: #ffffff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .app-header,
+  .app-material,
+  .app-dialog {
+    background: #ffffff;
+    border-color: #1f2937;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(15 23 42 / 0.45);
+}
+
+.app-dialog {
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 1rem;
+  inline-size: min(40rem, calc(100% - 1.5rem));
+  max-inline-size: calc(100dvw - 1.5rem);
+  max-block-size: min(90dvh, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 1.5rem));
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: rgba(255, 255, 255, 0.92);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: 0 24px 48px rgb(15 23 42 / 0.18);
+  color: inherit;
+}
+
+.app-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-dialog--sheet {
+  margin-block-end: 0;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  max-block-size: calc(100dvh - var(--safe-top) - 1rem);
+  padding-bottom: var(--safe-bottom);
+}
+
+@media (min-width: 640px) {
+  .app-dialog--sheet {
+    margin: auto;
+    border-radius: 1rem;
+    inline-size: min(40rem, calc(100% - 1.5rem));
+    max-inline-size: calc(100dvw - 1.5rem);
+    padding-bottom: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-dialog[open] {
+    animation: dialog-in 280ms ease-out both;
+  }
+
+  .app-dialog--sheet[open] {
+    animation: sheet-in 300ms ease-out both;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(18%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-dialog[open],
+  .app-dialog--sheet[open],
+  .animate-slide-in {
+    animation: fade-in 200ms ease both;
+    transform: none;
+  }
+
+  :where(button, [role='button']):not(:disabled):active {
+    transform: none;
+  }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+
+.container {
+  width: 100%;
+  max-width: 1280px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+@media (min-width: 640px) {
+  .container {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .container {
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+}
+
+html:has(.fixed.inset-0.flex):not(:has(dialog:modal)),
+body:has(.fixed.inset-0.flex):not(:has(dialog:modal)) {
+  overflow: hidden;
+}
+
 @media (max-width: 1023px) {
   .fixed.inset-0.flex {
     overflow-y: auto;
@@ -36,100 +311,45 @@ html {
     align-items: safe center;
     justify-content: safe center;
     padding: 0.75rem;
-    padding-top: max(0.75rem, env(safe-area-inset-top));
-    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+    padding-top: max(0.75rem, var(--safe-top));
+    padding-bottom: max(0.75rem, var(--safe-bottom));
   }
 }
 
-html:has(.fixed.inset-0.flex),
-body:has(.fixed.inset-0.flex) {
-  overflow: hidden;
-}
-
-/* Full-screen phone tutorial should fill the screen, not sit in the dialog inset. */
 .phone-tutorial.fixed.inset-0.flex {
   align-items: stretch;
   justify-content: flex-start;
   overflow: hidden;
   overscroll-behavior: none;
   padding: 0;
-  padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-top: var(--safe-top);
+  padding-bottom: var(--safe-bottom);
 }
 
 .coach-script {
   font-family: Caveat, cursive;
 }
 
-#root {
-  min-height: 100vh;
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
+.table-scroll {
+  overflow: auto;
+  max-inline-size: 100%;
+  overscroll-behavior: contain;
+  container-type: inline-size;
 }
 
-/* Ensure proper text contrast */
-input, textarea, select {
-  color: #111827; /* text-neutral-900 */
-}
-
-/* Ensure proper focus states */
-input:focus, textarea:focus, select:focus {
-  outline: none;
-  ring: 2px;
-  ring-color: #d4af37; /* ring-gold */
-}
-
-/* Responsive container */
-.container {
-  width: 100%;
-  max-width: 1280px; /* max-w-7xl */
-  margin-left: auto;
-  margin-right: auto;
-  padding-left: 1rem; /* px-4 */
-  padding-right: 1rem; /* px-4 */
-}
-
-@media (min-width: 640px) {
-  .container {
-    padding-left: 1.5rem; /* px-6 */
-    padding-right: 1.5rem; /* px-6 */
-  }
-}
-
-@media (min-width: 1024px) {
-  .container {
-    padding-left: 2rem; /* px-8 */
-    padding-right: 2rem; /* px-8 */
-  }
-}
-
-/* Ensure proper spacing on mobile */
-@media (max-width: 640px) {
-  .space-y-4 > * + * {
-    margin-top: 1rem;
-  }
-  
-  .space-y-6 > * + * {
-    margin-top: 1.5rem;
-  }
-  
-  .space-y-8 > * + * {
-    margin-top: 2rem;
-  }
-}
-
-button,
-a {
-  touch-action: manipulation;
-}
-
-/* Score tables stay inside the phone width. Long player names wrap; the numbers do not. */
 .score-table {
   width: 100%;
   max-width: 100%;
   table-layout: fixed;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.score-table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: #ffffff;
 }
 
 .score-table th:first-child,
@@ -145,56 +365,10 @@ a {
   white-space: nowrap;
 }
 
-/* Ensure proper button sizing on mobile */
-@media (max-width: 640px) {
-  button {
-    min-height: 44px; /* Better touch targets */
-  }
-  
-  input, textarea, select {
-    min-height: 44px; /* Better touch targets */
-    /* iOS Safari zooms in on focused fields under 16px and the page scroll jumps. */
-    font-size: 16px;
-  }
-}
-
-/* Keep a finger-scroll inside a panel from dragging the page with it. */
 .overflow-y-auto,
 .overflow-x-auto,
 .overflow-auto {
   overscroll-behavior: contain;
-}
-
-:root {
-  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
-
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  -webkit-text-size-adjust: 100%;
-}
-
-body {
-  margin: 0;
-  min-width: 320px;
-  min-height: 100vh;
-  min-height: 100svh;
-  overflow-x: clip;
-  padding-left: env(safe-area-inset-left);
-  padding-right: env(safe-area-inset-right);
-  padding-bottom: env(safe-area-inset-bottom);
-  font-family: 'Inter', system-ui, sans-serif;
-  background: #ffffff; /* Pure white background */
-  color: #111827; /* text-neutral-900 */
-}
-
-#root {
-  width: 100%;
-  margin: 0 auto;
-  padding: 0; /* Remove padding to allow full-width components */
 }
 
 .card {
@@ -209,7 +383,6 @@ code, .font-mono, .code-id {
   font-family: 'Source Code Pro', monospace;
 }
 
-/* Custom animations for notifications */
 @keyframes slide-in {
   from {
     transform: translateX(100%);
@@ -223,4 +396,4 @@ code, .font-mono, .code-id {
 
 .animate-slide-in {
   animation: slide-in 0.3s ease-out;
-} 
+}

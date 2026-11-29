@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import { Check, Copy, Download, Image as ImageIcon, Share2, X } from 'lucide-react'
+import AppDialog, { DialogClose } from './ui/AppDialog'
 import type { League } from '../types'
 import {
   buildRecapText,
@@ -146,34 +147,19 @@ const WeeklyRecapShare: React.FC<Props> = ({ userId, league, tuesdayDot, onClose
   }
 
   return (
-    <div
-      className="fixed inset-0 bg-black bg-opacity-50 flex items-end sm:items-center justify-center z-50 p-0 sm:p-4"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="weekly-recap-title"
-        className="bg-white rounded-t-xl sm:rounded-xl shadow-2xl w-full max-w-2xl max-h-[92dvh] overflow-y-auto"
-        onClick={(event) => event.stopPropagation()}
-      >
+    <AppDialog open onClose={onClose} labelledBy="weekly-recap-title" sheet>
         <div className="flex items-start justify-between gap-4 p-5 border-b border-neutral-100">
           <div>
-            <h2 id="weekly-recap-title" className="text-lg font-bold text-neutral-900">
+            <h1 id="weekly-recap-title" className="text-lg font-bold text-neutral-900 tracking-tight">
               Share your week
-            </h2>
+            </h1>
             <p className="text-sm text-neutral-500">
               {league.name} · Titled Tuesday {tuesdayDot}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="min-h-0 rounded-md p-1 text-neutral-400 hover:text-neutral-700"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <DialogClose className="rounded-md p-1 text-neutral-400 hover:text-neutral-700 min-h-11 min-w-11">
+            <X className="h-5 w-5" aria-hidden="true" />
+          </DialogClose>
         </div>
 
         <div className="p-5 space-y-4">
@@ -255,8 +241,7 @@ const WeeklyRecapShare: React.FC<Props> = ({ userId, league, tuesdayDot, onClose
             </>
           )}
         </div>
-      </div>
-    </div>
+    </AppDialog>
   )
 }
 

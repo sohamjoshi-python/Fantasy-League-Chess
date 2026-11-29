@@ -6,6 +6,7 @@ import {
   getLocalDateString,
   mondayYmdToTuesdayDot,
 } from './calendarDate'
+import { isPlayerAlreadyOwnedError } from './leagueStatus'
 
 /** Latest saved lineup still on the current roster, for a week that has no row yet. */
 export function carriedLineupPlayerIds(
@@ -22,7 +23,6 @@ export function carriedLineupPlayerIds(
   }
   return []
 }
-import { isPlayerAlreadyOwnedError } from './leagueStatus'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined
 // VITE_SUPABASE_ANON_KEY is the legacy JWT key, kept only until the legacy keys
@@ -41,6 +41,57 @@ if (!isSupabaseConfigured) {
 // Ensure a single Supabase client instance in the browser to avoid multiple auth subscriptions
 declare global {
   interface Window { __supabaseClient?: SupabaseClient }
+}
+
+export const CHESS_PLAYER_COLUMNS =
+  'id, name, elo, fide_id, country, accuracy, games, created_at, tt_career_events, tt_career_games, tt_career_wins, tt_career_draws, tt_career_losses, tt_best_finish, tt_event_wins'
+
+export const LEAGUE_LIST_COLUMNS =
+  'id, name, buy_in, start_date, end_date, member_ids, creator_id, is_public'
+
+export const TEAM_COLUMNS = 'id, user_id, bot_id, league_id, player_ids, created_at'
+export const LINEUP_COLUMNS = 'id, user_id, bot_id, league_id, week_start_date, player_ids, total_points, created_at'
+export const GAME_RESULT_COLUMNS = 'date, white, black, result, early_late, white_points, black_points'
+
+type TuesdayGame = {
+  date?: string
+  white: string
+  black: string
+  result?: string | null
+  early_late?: string | null
+  white_points?: number | null
+  black_points?: number | null
+}
+
+/** True if that Titled Tuesday already has at least one imported game. Avoids COUNT(*) on games. */
+export async function tuesdayGamesImported(weekStartMonday: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('games')
+    .select('id')
+    .eq('date', mondayYmdToTuesdayDot(weekStartMonday))
+    .limit(1)
+
+  if (error) {
+    console.error('Error checking imported games:', error)
+    return false
+  }
+  return (data?.length ?? 0) > 0
+}
+
+export async function fetchTuesdayGamesForPlayers(tuesdayDot: string, playerNames: string[]): Promise<TuesdayGame[]> {
+  const names = [...new Set(playerNames.filter(Boolean))]
+  if (names.length === 0) return []
+
+  const [{ data: whiteGames, error: whiteError }, { data: blackGames, error: blackError }] = await Promise.all([
+    supabase.from('games').select(GAME_RESULT_COLUMNS).eq('date', tuesdayDot).in('white', names),
+    supabase.from('games').select(GAME_RESULT_COLUMNS).eq('date', tuesdayDot).in('black', names),
+  ])
+
+  if (whiteError || blackError) {
+    console.error('Error fetching Tuesday games:', whiteError || blackError)
+    return []
+  }
+  return [...(whiteGames || []), ...(blackGames || [])] as TuesdayGame[]
 }
 
 export const supabase: SupabaseClient = ((): SupabaseClient => {
@@ -159,69 +210,24 @@ export async function fetchLineupPlayerBreakdown(userId: string, leagueId: strin
     return [];
   }
 
-  // Convert date format from YYYY-MM-DD to YYYY.MM.DD for games table
-  const formattedDate = weekDate.replace(/-/g, '.');
+  const formattedDate = weekDate.replace(/-/g, '.')
+  const games = await fetchTuesdayGamesForPlayers(
+    formattedDate,
+    (data || []).map((player: { player_name: string }) => player.player_name),
+  )
 
-  // Enhance the data with ranking and win record information
-  const enhancedData = await Promise.all(
-    data.map(async (player: { player_id: string, player_name: string, player_points: number }) => {
-      try {
-        
-        // Get player's games for this week - try different approaches
-        let games = null;
-        let gamesError = null;
-        
-        // First try a targeted query with the correct date format (YYYY.MM.DD).
-        const { data: games1, error: error1 } = await supabase
-          .from('games')
-          .select('*')
-          .eq('date', formattedDate)
-          .or(`white.eq.${player.player_name},black.eq.${player.player_name}`);
-
-        if (error1) {
-          gamesError = error1;
-        } else {
-          games = games1 || [];
-        }
-
-        if (gamesError) {
-          console.error('Error fetching games for player:', player.player_name, gamesError);
-          return {
-            ...player,
-            wins: 0,
-            total_games: 0
-          };
-        }
-
-        // Chess.com score: a win is 1, a draw is 0.5.
-        let wins = 0;
-        let totalGames = 0;
-        
-        games?.forEach(game => {
-          if (game.white === player.player_name || game.black === player.player_name) {
-            totalGames++;
-            wins += tournamentPointsForGame(game, player.player_name);
-          }
-        });
-        wins = roundTournamentScore(wins);
-
-        return {
-          ...player,
-          wins,
-          total_games: totalGames
-        };
-      } catch (error) {
-        console.error('Error enhancing player data:', error);
-        return {
-          ...player,
-          wins: 0,
-          total_games: 0
-        };
-      }
+  return (data || []).map((player: { player_id: string, player_name: string, player_points: number }) => {
+    const playerGames = games.filter((game) => game.white === player.player_name || game.black === player.player_name)
+    let wins = 0
+    playerGames.forEach((game) => {
+      wins += tournamentPointsForGame(game, player.player_name)
     })
-  );
-
-  return enhancedData;
+    return {
+      ...player,
+      wins: roundTournamentScore(wins),
+      total_games: playerGames.length,
+    }
+  })
 }
 
 /**
@@ -314,29 +320,10 @@ export async function fetchLineupParticipantBreakdownByRounds(
       lateStats: { wins: number, total_games: number, points: number },
     }> = [];
     
+    const tuesdayGames = await fetchTuesdayGamesForPlayers(formattedDate, players.map((player) => player.name))
+
     for (const player of players) {
-      // Query each side separately to avoid PostgREST OR encoding issues with chess.com usernames.
-      const [{ data: whiteGames, error: whiteGamesError }, { data: blackGames, error: blackGamesError }] = await Promise.all([
-        supabase
-          .from('games')
-          .select('*')
-          .eq('date', formattedDate)
-          .eq('white', player.name),
-        supabase
-          .from('games')
-          .select('*')
-          .eq('date', formattedDate)
-          .eq('black', player.name),
-      ]);
-
-      if (whiteGamesError || blackGamesError) {
-        console.error('Error fetching games for player:', player.name, whiteGamesError || blackGamesError);
-        continue;
-      }
-
-      const playerGames = [...(whiteGames || []), ...(blackGames || [])];
-      
-      // Split games by round
+      const playerGames = tuesdayGames.filter((game) => game.white === player.name || game.black === player.name)
       const earlyGames = playerGames.filter(game => game.early_late === 'early');
       const lateGames = playerGames.filter(game => game.early_late === 'late');
       
@@ -559,27 +546,22 @@ export async function getHighestEloAvailablePlayer(leagueId: string): Promise<{ 
       // If no players are drafted yet, get the highest ELO player
       const { data, error } = await supabase
         .from('chess_players')
-        .select('*')
+        .select('id, name, elo')
         .order('elo', { ascending: false })
         .limit(1)
-        .single();
+        .maybeSingle();
       availablePlayer = data;
       playerError = error;
     } else {
-      // If some players are drafted, get all players and filter in JavaScript
-      const { data: allPlayers, error } = await supabase
+      const { data, error } = await supabase
         .from('chess_players')
-        .select('*')
-        .order('elo', { ascending: false });
-      
-      if (error) {
-        return { success: false, error };
-      }
-      
-      // Filter out drafted players
-      const availablePlayers = allPlayers?.filter(player => !draftedPlayerIds.includes(player.id)) || [];
-      availablePlayer = availablePlayers[0]; // Get the highest ELO available player
-      playerError = availablePlayers.length === 0 ? 'No available players' : null;
+        .select('id, name, elo')
+        .not('id', 'in', `(${draftedPlayerIds.join(',')})`)
+        .order('elo', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      availablePlayer = data;
+      playerError = error || (!data ? 'No available players' : null);
     }
     
     if (playerError) {
@@ -766,7 +748,7 @@ export async function autoSetLineupForBot(botId: string, leagueId: string, weekS
     // Get all players in bot's team, sorted by ELO
     const { data: players, error: playersError } = await supabase
       .from('chess_players')
-      .select('*')
+      .select('id, elo')
       .in('id', team.player_ids)
       .order('elo', { ascending: false });
     
@@ -1036,12 +1018,12 @@ export async function getUnreadNotificationCount(): Promise<{ success: boolean, 
   const [{ count, error }, { count: tradeCount, error: tradeError }] = await Promise.all([
     supabase
       .from('notifications')
-      .select('*', { count: 'exact', head: true })
+      .select('id', { count: 'exact', head: true })
       .eq('is_read', false)
       .eq('user_id', userId),
     supabase
       .from('trade_notifications')
-      .select('*', { count: 'exact', head: true })
+      .select('id', { count: 'exact', head: true })
       .eq('seen', false)
       .eq('user_id', userId),
   ]);

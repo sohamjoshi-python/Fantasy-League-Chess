@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
-import { supabase } from '../lib/supabase'
+import { CHESS_PLAYER_COLUMNS, LINEUP_COLUMNS, supabase, TEAM_COLUMNS, tuesdayGamesImported } from '../lib/supabase'
 import { League, Lineup, ChessPlayer, Bot } from '../types'
 import { addDaysToYmd, compareCalendarDates, getLeagueLineupWeekBounds, getLocalDateString, getOpenLineupMonday, getWeekStartMonday, leagueSeasonHasEndedLocal, mondayYmdToTuesdayDot } from '../lib/calendarDate'
 import { keepIfSame } from '../lib/keepIfSame'
@@ -19,6 +19,7 @@ import {
 import { notifyMarketplaceStartedIfNeeded } from '../lib/marketplaceTurnEmail'
 import { isLineupChangeAllowed, lineupChangeBlockedMessage } from '../lib/lineupWindow'
 import { Crown, Trophy, Calendar, Edit, Check, X, RefreshCw, Bot as BotIcon, Plus, Trash2, Link2, Share2 } from 'lucide-react'
+import TableRegion from '../components/ui/TableRegion'
 import {
   createBot,
   removeBot,
@@ -238,12 +239,11 @@ async function loadParticipantSheets(options: {
   }
 
   const { data: playerRows } = playerIds.size > 0
-    ? await supabase.from('chess_players').select('*').in('id', Array.from(playerIds))
+    ? await supabase.from('chess_players').select(CHESS_PLAYER_COLUMNS).in('id', Array.from(playerIds))
     : { data: [] as ChessPlayer[] }
   const byId = new Map((playerRows || []).map((player) => [player.id, player as ChessPlayer]))
   const { minMonday, maxMonday } = getLeagueLineupWeekBounds(league.start_date, league.end_date)
 
-  const breakdownJobs: Array<Promise<void>> = []
   for (const participant of participants) {
     const owns = (row: { user_id?: string | null; bot_id?: string | null }) =>
       participant.isBot ? row.bot_id === participant.id : row.user_id === participant.id
@@ -287,19 +287,8 @@ async function loadParticipantSheets(options: {
       breakdowns: {},
     }
     sheets.set(participant.id, sheet)
-
-    for (const week of weeks) {
-      breakdownJobs.push((async () => {
-        sheet.breakdowns[week] = await fetchLineupParticipantBreakdownByRounds(
-          participant.isBot ? { botId: participant.id } : { userId: participant.id },
-          league.id,
-          week.replace(/\./g, '-')
-        )
-      })())
-    }
   }
 
-  await Promise.all(breakdownJobs)
   return sheets
 }
 
@@ -716,7 +705,7 @@ const LeaguePage: React.FC = () => {
     try {
       if (generation !== undefined && !(leagueId && user && readView(`${user.id}:league:${leagueId}`))) setLoading(true)
       const currentWeek = getCurrentWeekStart()
-      const gamesImportedPromise = hasImportedGamesForWeek(currentWeek)
+      const gamesImportedPromise = tuesdayGamesImported(currentWeek)
 
       // Get league data
     const { data: leagueData, error: leagueError } = await supabase
@@ -777,7 +766,7 @@ const LeaguePage: React.FC = () => {
       const [teamResult, botResult, gamesImported, standingsData] = await Promise.all([
         supabase
           .from('teams')
-          .select('*')
+          .select(TEAM_COLUMNS)
           .eq('user_id', user.id)
           .eq('league_id', leagueId)
           .maybeSingle(),
@@ -807,7 +796,7 @@ const LeaguePage: React.FC = () => {
       const [lineupResult, priorLineupsResult, teamPlayersResult] = await Promise.all([
         supabase
           .from('lineups')
-          .select('*')
+          .select(LINEUP_COLUMNS)
           .eq('user_id', user.id)
           .eq('league_id', leagueId)
           .eq('week_start_date', lineupWeek)
@@ -821,13 +810,13 @@ const LeaguePage: React.FC = () => {
           .order('week_start_date', { ascending: false })
           .limit(12),
         teamPlayerIds.size > 0
-          ? supabase.from('chess_players').select('*').in('id', Array.from(teamPlayerIds))
+          ? supabase.from('chess_players').select(CHESS_PLAYER_COLUMNS).in('id', Array.from(teamPlayerIds))
           : Promise.resolve({ data: [] as ChessPlayer[], error: null }),
       ])
 
       if (generation !== undefined && generation !== loadGeneration.current) return
 
-      const rosterPlayers = teamPlayersResult.data || []
+      const rosterPlayers = (teamPlayersResult.data || []) as ChessPlayer[]
       setTeamPlayers(keepIfSame(rosterPlayers))
       const playersById = new Map(rosterPlayers.map((player) => [player.id, player]))
 
@@ -838,10 +827,12 @@ const LeaguePage: React.FC = () => {
           lineupToDisplay = {
             id: '',
             user_id: user.id,
+            bot_id: null,
             league_id: leagueId,
             week_start_date: lineupWeek,
             player_ids: carriedIds,
             total_points: 0,
+            created_at: '',
           }
         }
       }
@@ -856,7 +847,7 @@ const LeaguePage: React.FC = () => {
           ...lineupToDisplay,
           player_ids: currentTeamLineupIds,
         }
-        setCurrentLineup(keepIfSame(shownLineup))
+        setCurrentLineup(keepIfSame<Lineup | null>(shownLineup))
         if (!isEditingLineupRef.current) {
           setSelectedLineupPlayers(keepIfSame(currentTeamLineupIds))
         }
@@ -1068,32 +1059,7 @@ const LeaguePage: React.FC = () => {
     return getWeekStartMonday()
   }
 
-  const getTuesdayDateForWeek = (weekStartDate: string) => {
-    const [year, month, day] = weekStartDate.split('-').map(Number)
-    const tuesday = new Date(Date.UTC(year, month - 1, day + 1))
-    const yyyy = tuesday.getUTCFullYear()
-    const mm = String(tuesday.getUTCMonth() + 1).padStart(2, '0')
-    const dd = String(tuesday.getUTCDate()).padStart(2, '0')
-    return {
-      dashed: `${yyyy}-${mm}-${dd}`,
-      dotted: `${yyyy}.${mm}.${dd}`,
-    }
-  }
-
-  const hasImportedGamesForWeek = async (weekStartDate: string) => {
-    const { dotted } = getTuesdayDateForWeek(weekStartDate)
-    const { count, error } = await supabase
-      .from('games')
-      .select('id', { count: 'exact', head: true })
-      .eq('date', dotted)
-
-    if (error) {
-      console.error('Error checking imported games for lineup lock:', error)
-      return false
-    }
-
-    return (count || 0) > 0
-  }
+  const hasImportedGamesForWeek = tuesdayGamesImported
 
   const getEditableLineupWeekStart = async () => {
     const currentWeek = getCurrentWeekStart()
@@ -2404,7 +2370,8 @@ const LeaguePage: React.FC = () => {
                     {/* Early Round */}
                     {playerBreakdown?.early?.length > 0 && (
                       <div>
-                        <h4 className="text-lg font-semibold mb-3 text-neutral-900">Early Round</h4>
+                        <h4 id="league-early-round-heading" className="text-lg font-semibold mb-3 text-neutral-900">Early Round</h4>
+                        <TableRegion labelledBy="league-early-round-heading">
                         <table className="score-table min-w-full text-sm">
                           <thead>
                             <tr>
@@ -2432,13 +2399,15 @@ const LeaguePage: React.FC = () => {
                             </tr>
                           </tbody>
                         </table>
+                        </TableRegion>
                       </div>
                     )}
                     
                     {/* Late Round */}
                     {playerBreakdown?.late?.length > 0 && (
                       <div>
-                        <h4 className="text-lg font-semibold mb-3 text-neutral-900">Late Round</h4>
+                        <h4 id="league-late-round-heading" className="text-lg font-semibold mb-3 text-neutral-900">Late Round</h4>
+                        <TableRegion labelledBy="league-late-round-heading">
                         <table className="score-table min-w-full text-sm">
                           <thead>
                             <tr>
@@ -2466,6 +2435,7 @@ const LeaguePage: React.FC = () => {
                             </tr>
                           </tbody>
                         </table>
+                        </TableRegion>
                       </div>
                     )}
                     
@@ -2613,7 +2583,8 @@ const LeaguePage: React.FC = () => {
                       <div className="space-y-5">
                         {selectedUserBreakdown.early.length > 0 && (
                           <div>
-                            <h4 className="font-semibold mb-2 text-neutral-900">Early Round</h4>
+                            <h4 id="selected-early-round-heading" className="font-semibold mb-2 text-neutral-900">Early Round</h4>
+                            <TableRegion labelledBy="selected-early-round-heading">
                             <table className="score-table min-w-full text-sm text-neutral-900">
                               <thead>
                                 <tr>
@@ -2641,12 +2612,14 @@ const LeaguePage: React.FC = () => {
                                 </tr>
                               </tbody>
                             </table>
+                            </TableRegion>
                           </div>
                         )}
 
                         {selectedUserBreakdown.late.length > 0 && (
                           <div>
-                            <h4 className="font-semibold mb-2 text-neutral-900">Late Round</h4>
+                            <h4 id="selected-late-round-heading" className="font-semibold mb-2 text-neutral-900">Late Round</h4>
+                            <TableRegion labelledBy="selected-late-round-heading">
                             <table className="score-table min-w-full text-sm text-neutral-900">
                               <thead>
                                 <tr>
@@ -2674,6 +2647,7 @@ const LeaguePage: React.FC = () => {
                                 </tr>
                               </tbody>
                             </table>
+                            </TableRegion>
                           </div>
                         )}
 

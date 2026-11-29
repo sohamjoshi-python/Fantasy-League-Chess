@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { supabase } from '../lib/supabase';
+import { CHESS_PLAYER_COLUMNS, supabase } from '../lib/supabase';
 import { publicErrorMessage } from '../lib/publicError';
 import { ChessPlayer } from '../types';
 
@@ -59,7 +59,7 @@ class DataCache {
 
 const cache = new DataCache();
 
-const PLAYER_COLUMNS = 'id, name, elo, fide_id, country, accuracy, games, created_at, tt_career_events, tt_career_games, tt_career_wins, tt_career_draws, tt_career_losses, tt_best_finish, tt_event_wins'
+const PLAYER_COLUMNS = CHESS_PLAYER_COLUMNS
 
 async function fetchPlayerPage(page: number, pageSize = 1000): Promise<ChessPlayer[]> {
   const { data, error } = await supabase

@@ -1,4 +1,4 @@
-import { supabase } from './supabase'
+import { LEAGUE_LIST_COLUMNS, supabase } from './supabase'
 import type { User } from '../types'
 
 const memory = new Map<string, unknown>()
@@ -110,7 +110,7 @@ export function startLeaguesQuery(userId: string): Promise<any[]> {
   const flight = Promise.resolve(
     supabase
       .from('leagues')
-      .select('*')
+      .select(LEAGUE_LIST_COLUMNS)
       .contains('member_ids', [userId])
       .order('start_date', { ascending: true })
   ).then(({ data, error }) => {

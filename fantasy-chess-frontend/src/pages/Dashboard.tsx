@@ -5,8 +5,9 @@ import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
 import { League, Team, Lineup, ChessPlayer } from '../types'
 import { Crown, Users, Trophy, Calendar, Plus, ExternalLink, Share2, X } from 'lucide-react'
-import { carriedLineupPlayerIds, fetchLineupPlayerBreakdownByRounds, fetchUserLeagueDisplayWeeks, formatTournamentRecord } from '../lib/supabase'
+import { carriedLineupPlayerIds, CHESS_PLAYER_COLUMNS, fetchLineupPlayerBreakdownByRounds, fetchUserLeagueDisplayWeeks, formatTournamentRecord, LEAGUE_LIST_COLUMNS, LINEUP_COLUMNS, TEAM_COLUMNS, tuesdayGamesImported } from '../lib/supabase'
 import PlayerDetailModal from '../components/PlayerDetailModal'
+import TableRegion from '../components/ui/TableRegion'
 import WeeklyRecapShare from '../components/WeeklyRecapShare'
 import { DashboardPageSkeleton, PointBreakdownSkeleton, SkeletonBlock } from '../components/ui/LoadingSpinner'
 import { addDaysToYmd, compareCalendarDates, getLocalDateString, getOpenLineupMonday, getWeekStartMonday } from '../lib/calendarDate'
@@ -29,15 +30,6 @@ interface DashboardCache {
 
 function getCurrentWeekStart() {
   return getWeekStartMonday();
-}
-
-function getTuesdayDateForWeek(weekStartDate: string) {
-  const [year, month, day] = weekStartDate.split('-').map(Number)
-  const tuesday = new Date(Date.UTC(year, month - 1, day + 1))
-  const yyyy = tuesday.getUTCFullYear()
-  const mm = String(tuesday.getUTCMonth() + 1).padStart(2, '0')
-  const dd = String(tuesday.getUTCDate()).padStart(2, '0')
-  return `${yyyy}.${mm}.${dd}`
 }
 
 const recapDismissKey = (leagueId: string, week: string) => `flc:recap-dismissed:${leagueId}:${week}`
@@ -240,7 +232,7 @@ const Dashboard: React.FC = () => {
 
     try {
       const currentWeek = getCurrentWeekStart()
-      const gamesImportedPromise = hasImportedGamesForWeek(currentWeek)
+      const gamesImportedPromise = tuesdayGamesImported(currentWeek)
 
       // Get all leagues where user is a member with retry logic
       let allLeagues = null;
@@ -252,7 +244,7 @@ const Dashboard: React.FC = () => {
           ? await startLeaguesQuery(user.id).then((rows) => ({ data: rows, error: null })).catch((error) => ({ data: null, error }))
           : await supabase
           .from('leagues')
-          .select('*')
+          .select(LEAGUE_LIST_COLUMNS)
           .contains('member_ids', [user.id])
           .order('start_date', { ascending: true })
 
@@ -316,7 +308,7 @@ const Dashboard: React.FC = () => {
       const teamPromise = activeLeague
         ? supabase
             .from('teams')
-            .select('*')
+            .select(TEAM_COLUMNS)
             .eq('user_id', user.id)
             .eq('league_id', activeLeague.id)
             .maybeSingle()
@@ -341,7 +333,7 @@ const Dashboard: React.FC = () => {
           teamPromise,
           supabase
             .from('lineups')
-            .select('*')
+            .select(LINEUP_COLUMNS)
             .eq('user_id', user.id)
             .eq('league_id', league.id)
             .eq('week_start_date', lineupWeek)
@@ -378,10 +370,12 @@ const Dashboard: React.FC = () => {
               lineupToDisplay = {
                 id: '',
                 user_id: user.id,
+                bot_id: null,
                 league_id: league.id,
                 week_start_date: lineupWeek,
                 player_ids: carriedIds,
                 total_points: 0,
+                created_at: '',
               }
             }
           }
@@ -395,18 +389,18 @@ const Dashboard: React.FC = () => {
             ...lineupToDisplay,
             player_ids: currentTeamLineupIds,
           }
-          setCurrentLineup(keepIfSame(shownLineup))
+          setCurrentLineup(keepIfSame<Lineup | null>(shownLineup))
           if (currentTeamLineupIds.length > 0) {
             const { data: lineupPlayerData, error: lineupPlayersError } = await supabase
               .from('chess_players')
-              .select('*')
+              .select(CHESS_PLAYER_COLUMNS)
               .in('id', currentTeamLineupIds)
             if (!isCurrent()) return
             if (lineupPlayersError) {
               console.error('Error loading lineup players:', lineupPlayersError)
             } else if (lineupPlayerData) {
-              shownPlayers = lineupPlayerData
-              setLineupPlayers(keepIfSame(lineupPlayerData))
+              shownPlayers = lineupPlayerData as ChessPlayer[]
+              setLineupPlayers(keepIfSame(shownPlayers))
             }
           } else {
             setLineupPlayers(keepIfSame<ChessPlayer[]>([]))
@@ -447,21 +441,6 @@ const Dashboard: React.FC = () => {
   }
 
   loadDashboardDataRef.current = loadDashboardData
-
-  const hasImportedGamesForWeek = async (weekStartDate: string) => {
-    const gameDate = getTuesdayDateForWeek(weekStartDate)
-    const { count, error } = await supabase
-      .from('games')
-      .select('id', { count: 'exact', head: true })
-      .eq('date', gameDate)
-
-    if (error) {
-      console.error('Error checking imported games for dashboard lineup:', error)
-      return false
-    }
-
-    return (count || 0) > 0
-  }
 
   const getNextTitledTuesday = () => {
     const now = new Date()
@@ -669,7 +648,8 @@ const Dashboard: React.FC = () => {
                 {/* Early Round */}
                 {playerBreakdown.early.length > 0 && (
                   <div>
-                    <h4 className="text-lg font-semibold mb-3 text-neutral-900">Early Round</h4>
+                    <h4 id="early-round-heading" className="text-lg font-semibold mb-3 text-neutral-900">Early Round</h4>
+                    <TableRegion labelledBy="early-round-heading">
                     <table className="score-table min-w-full text-sm text-neutral-900">
                       <thead>
                         <tr>
@@ -695,13 +675,15 @@ const Dashboard: React.FC = () => {
                         </tr>
                       </tbody>
                     </table>
+                    </TableRegion>
                   </div>
                 )}
                 
                 {/* Late Round */}
                 {playerBreakdown.late.length > 0 && (
                   <div>
-                    <h4 className="text-lg font-semibold mb-3 text-neutral-900">Late Round</h4>
+                    <h4 id="late-round-heading" className="text-lg font-semibold mb-3 text-neutral-900">Late Round</h4>
+                    <TableRegion labelledBy="late-round-heading">
                     <table className="score-table min-w-full text-sm text-neutral-900">
                       <thead>
                         <tr>
@@ -727,6 +709,7 @@ const Dashboard: React.FC = () => {
                         </tr>
                       </tbody>
                     </table>
+                    </TableRegion>
                   </div>
                 )}
                 
