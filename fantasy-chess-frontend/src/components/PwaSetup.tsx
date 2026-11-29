@@ -4,8 +4,8 @@ import { useAuth } from '../contexts/AuthContext'
 import {
   canUseWebPush,
   currentPushSubscription,
-  disableTuesdayReminder,
-  enableTuesdayReminder,
+  disablePushNotifications,
+  enablePushNotifications,
   isIos,
   isStandaloneDisplay,
   savePushSubscription,
@@ -73,9 +73,9 @@ export default function PwaSetup() {
     setBusy(true)
     setMessage('')
     try {
-      await enableTuesdayReminder(user.id)
+      await enablePushNotifications(user.id)
       setSubscribed(true)
-      setMessage('Reminders are on. You will get one Monday at 8:00 PM Eastern.')
+      setMessage('Notifications are on. The same updates as the bell will also reach your lock screen, plus a Monday lineup reminder.')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not turn on reminders.')
     } finally {
@@ -87,9 +87,9 @@ export default function PwaSetup() {
     if (!user) return
     setBusy(true)
     try {
-      await disableTuesdayReminder(user.id)
+      await disablePushNotifications(user.id)
       setSubscribed(false)
-      setMessage('Tuesday reminders are off.')
+      setMessage('App notifications are off.')
     } catch {
       setMessage('Could not turn off reminders.')
     } finally {
@@ -123,9 +123,9 @@ export default function PwaSetup() {
           <div>
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="font-semibold text-neutral-900">Tuesday lineup reminder</p>
+                <p className="font-semibold text-neutral-900">App notifications</p>
                 <p className="mt-1 text-sm text-neutral-600">
-                  A lock-screen note Monday at 8:00 PM Eastern, before lineups lock for Titled Tuesday.
+                  Lock-screen alerts for the same updates as the bell, plus a Monday lineup reminder before Titled Tuesday.
                 </p>
               </div>
               {!showInstall && (
@@ -141,7 +141,7 @@ export default function PwaSetup() {
                 disabled={busy}
                 className="mt-3 w-full min-h-12 rounded-lg border-2 border-royalBlue px-4 py-3 font-semibold text-royalBlue disabled:opacity-60"
               >
-                Turn off reminders
+                Turn off notifications
               </button>
             ) : (
               <button
@@ -150,7 +150,7 @@ export default function PwaSetup() {
                 disabled={busy}
                 className="mt-3 w-full min-h-12 rounded-lg bg-[#1e293b] px-4 py-3 font-semibold text-white disabled:opacity-60"
               >
-                {busy ? 'Turning on...' : 'Notify me Monday evening'}
+                {busy ? 'Turning on...' : 'Turn on notifications'}
               </button>
             )}
             {message && <p className="mt-2 text-sm text-neutral-700">{message}</p>}

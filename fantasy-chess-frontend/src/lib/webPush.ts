@@ -48,7 +48,7 @@ export async function savePushSubscription(userId: string, subscription: PushSub
   if (error) throw error
 }
 
-export async function enableTuesdayReminder(userId: string): Promise<void> {
+export async function enablePushNotifications(userId: string): Promise<void> {
   const registration = await navigator.serviceWorker.register('/sw.js')
   const permission = await Notification.requestPermission()
   if (permission !== 'granted') {
@@ -65,7 +65,7 @@ export async function enableTuesdayReminder(userId: string): Promise<void> {
   await savePushSubscription(userId, subscription)
 }
 
-export async function disableTuesdayReminder(userId: string): Promise<void> {
+export async function disablePushNotifications(userId: string): Promise<void> {
   const registration = await navigator.serviceWorker.getRegistration()
   const subscription = await registration?.pushManager.getSubscription()
   if (subscription) {

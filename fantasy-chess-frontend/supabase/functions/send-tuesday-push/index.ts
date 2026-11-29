@@ -1,9 +1,9 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import webpush from 'npm:web-push@3.6.7'
 import { getSecretKey } from '../_shared/supabaseKeys.ts'
 import { denied, identifyCaller } from '../_shared/callerAuth.ts'
 import { GENERIC_ERROR, logServerError } from '../_shared/publicError.ts'
+import { configureWebPush, sendPushToSubscriptions } from '../_shared/webPush.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -68,48 +68,17 @@ serve(async (req) => {
       if (already) return json({ success: true, skipped: true, reason: 'already_sent', date: when.date })
     }
 
-    const publicKey = Deno.env.get('VAPID_PUBLIC_KEY')
-    const privateKey = Deno.env.get('VAPID_PRIVATE_KEY')
-    if (!publicKey || !privateKey) {
-      return json({ success: false, error: 'Missing VAPID keys.' }, 500)
-    }
-
-    webpush.setVapidDetails(
-      Deno.env.get('VAPID_SUBJECT') || 'mailto:soham@fantasyleaguechess.com',
-      publicKey,
-      privateKey,
-    )
+    configureWebPush()
 
     const { data: subscriptions, error } = await supabase
       .from('push_subscriptions')
       .select('id, endpoint, p256dh, auth')
     if (error) throw error
 
-    let sent = 0
-    let failed = 0
-    const expired: string[] = []
-
-    for (const subscription of subscriptions || []) {
-      try {
-        await webpush.sendNotification(
-          {
-            endpoint: subscription.endpoint,
-            keys: { p256dh: subscription.p256dh, auth: subscription.auth },
-          },
-          JSON.stringify(REMINDER),
-        )
-        sent += 1
-      } catch (sendError: any) {
-        failed += 1
-        const status = sendError?.statusCode
-        if (status === 404 || status === 410) expired.push(subscription.id)
-        else logServerError('send-tuesday-push', sendError)
-      }
-    }
-
-    if (expired.length > 0) {
-      await supabase.from('push_subscriptions').delete().in('id', expired)
-    }
+    const { sent, removed } = await sendPushToSubscriptions(supabase, subscriptions || [], {
+      ...REMINDER,
+      tag: 'tuesday_lineup',
+    })
 
     if (!body.force) {
       const { error: logError } = await supabase.from('push_reminder_sends').upsert({
@@ -120,7 +89,7 @@ serve(async (req) => {
       if (logError) throw logError
     }
 
-    return json({ success: true, sent, failed, removed: expired.length, date: when.date })
+    return json({ success: true, sent, failed: (subscriptions || []).length - sent - removed, removed, date: when.date })
   } catch (error) {
     logServerError('send-tuesday-push', error)
     return json({ success: false, error: GENERIC_ERROR }, 500)

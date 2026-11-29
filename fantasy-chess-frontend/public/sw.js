@@ -1,4 +1,4 @@
-const CACHE = 'flc-shell-v2'
+const CACHE = 'flc-shell-v3'
 const SHELL = ['/', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png']
 
 self.addEventListener('install', (event) => {
@@ -64,6 +64,7 @@ self.addEventListener('push', (event) => {
       body: payload.body,
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
+      tag: payload.tag || payload.url || 'fantasy-league-chess',
       data: { url: payload.url || '/dashboard' },
     }),
   )
