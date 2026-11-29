@@ -1,4 +1,4 @@
-const CACHE = 'flc-shell-v3'
+const CACHE = 'flc-shell-v4'
 const SHELL = ['/', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png']
 
 self.addEventListener('install', (event) => {

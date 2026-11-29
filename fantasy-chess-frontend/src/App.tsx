@@ -7,6 +7,7 @@ import Navbar from './components/Navbar'
 import NewUserRedirect from './components/NewUserRedirect'
 import Footer from './components/Footer';
 import PwaSetup from './components/PwaSetup';
+import PwaLinkCapture from './components/PwaLinkCapture';
 import AuthRedirect from './components/AuthRedirect';
 import ProtectedRoute from './components/ProtectedRoute';
 import { LoadingSpinner } from './components/ui/LoadingSpinner';
@@ -58,6 +59,7 @@ function App() {
   return (
     <Router>
       <GoogleAnalyticsPageViews />
+      <PwaLinkCapture />
       <NewUserRedirect />
       <div className="min-h-screen flex flex-col w-full">
         <Navbar />
