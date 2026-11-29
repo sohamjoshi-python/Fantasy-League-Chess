@@ -97,6 +97,10 @@ const Navbar: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    setShowMobileMenu(false);
+  }, [location.pathname]);
+
   const handleTutorialNav = (event: React.MouseEvent) => {
     if (!isTutorial) return;
     event.preventDefault();
@@ -281,7 +285,10 @@ const Navbar: React.FC = () => {
                 <Link
                   to="/leaderboard"
                   className="block px-4 py-2 text-neutral-700 hover:bg-gray-100 hover:text-royalBlue rounded-md transition-colors"
-                  onClick={handleTutorialNav}
+                  onClick={(event) => {
+                    setShowMobileMenu(false);
+                    handleTutorialNav(event);
+                  }}
                 >
                   Leaderboard
                 </Link>
