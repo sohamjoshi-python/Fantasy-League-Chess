@@ -475,7 +475,7 @@ const Dashboard: React.FC = () => {
             </p>
             <Link
               to="/join-league"
-              className="inline-flex items-center space-x-2 bg-[#1e293b] hover:bg-royalBlue text-white px-4 lg:px-6 py-3 rounded-lg font-semibold transition-colors shadow-lg"
+              className="inline-flex shrink-0 items-center gap-2 bg-[#1e293b] hover:bg-royalBlue text-white px-4 lg:px-6 py-3 rounded-lg font-semibold transition-colors shadow-lg"
             >
               <Plus className="h-5 w-5" />
               <span>Join a League</span>
@@ -498,7 +498,7 @@ const Dashboard: React.FC = () => {
               <button
                 type="button"
                 onClick={openRecapFromBanner}
-                className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-[#1e293b] px-3 py-2 text-sm font-semibold text-white shadow-lg transition-colors hover:bg-royalBlue"
+                className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-[#1e293b] px-3 py-2 text-sm font-semibold text-white shadow-lg transition-colors hover:bg-royalBlue whitespace-nowrap"
               >
                 <Share2 className="h-4 w-4" />
                 <span className="hidden sm:inline">Share my week</span>
@@ -537,7 +537,7 @@ const Dashboard: React.FC = () => {
                 <h2 className="text-xl lg:text-2xl font-bold text-neutral-900 mb-2 lg:mb-0">{currentLeague.name}</h2>
                 <Link
                   to={`/league/${currentLeague.id}`}
-                  className="text-royalBlue hover:text-purple font-medium text-sm lg:text-base transition-colors"
+                  className="inline-flex shrink-0 items-center text-royalBlue hover:text-purple font-medium text-sm lg:text-base transition-colors"
                 >
                   View League →
                 </Link>
@@ -603,7 +603,7 @@ const Dashboard: React.FC = () => {
                   {currentLeague && (
                     <Link
                       to={`/league/${currentLeague.id}`}
-                      className="bg-[#1e293b] hover:bg-royalBlue text-white px-4 py-2 rounded-lg shadow-lg transition-colors"
+                      className="inline-flex shrink-0 items-center justify-center bg-[#1e293b] hover:bg-royalBlue text-white px-4 py-2 rounded-lg shadow-lg transition-colors"
                     >
                       Set Lineup
                     </Link>
@@ -632,7 +632,7 @@ const Dashboard: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShareWeek(selectedWeek)}
-                  className="!ml-auto inline-flex items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-xs font-medium text-neutral-700 transition-colors hover:border-royalBlue hover:text-royalBlue"
+                  className="!ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-xs font-medium text-neutral-700 transition-colors hover:border-royalBlue hover:text-royalBlue"
                 >
                   <Share2 className="h-3.5 w-3.5" />
                   Share
@@ -729,8 +729,8 @@ const Dashboard: React.FC = () => {
           {/* Next Titled Tuesday */}
           <div className="bg-white rounded-lg shadow-lg p-6 border-2 border-royalBlue">
             <h3 className="text-xl font-bold mb-4 text-neutral-900">Next Titled Tuesday</h3>
-            <div className="flex items-center justify-between">
-              <div>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
                 <p className="text-lg font-semibold text-neutral-900">
                   {getNextTitledTuesday().toLocaleDateString('en-US', { 
                     weekday: 'long', 
@@ -745,10 +745,10 @@ const Dashboard: React.FC = () => {
                 href="https://www.chess.com/tournament/live/titled-tuesdays"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center space-x-2 bg-[#1e293b] hover:bg-royalBlue text-white px-4 py-2 rounded-lg transition-colors shadow-lg"
+                className="inline-flex shrink-0 items-center justify-center gap-2 self-start bg-[#1e293b] hover:bg-royalBlue text-white px-4 py-2 rounded-lg transition-colors shadow-lg"
               >
-                <ExternalLink className="h-4 w-4" />
-                <span>Watch Live</span>
+                <ExternalLink className="h-4 w-4 shrink-0" />
+                Watch Live
               </a>
             </div>
           </div>
@@ -759,14 +759,14 @@ const Dashboard: React.FC = () => {
               <h3 className="text-xl font-bold mb-4 text-neutral-900">Past League Performance</h3>
               <div className="space-y-3">
                 {pastLeagues.map((league) => (
-                  <div key={league.league_id} className="flex items-center justify-between p-4 bg-neutral-50 rounded-lg border border-royalBlue">
-                    <div>
+                  <div key={league.league_id} className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 bg-neutral-50 rounded-lg border border-royalBlue">
+                    <div className="min-w-0">
                       <h4 className="font-semibold text-neutral-900">{league.league_name}</h4>
                       <p className="text-sm text-neutral-500">
                         Ended: {formatCalendarDate(league.end_date)}
                       </p>
                     </div>
-                    <div className="text-right">
+                    <div className="text-left sm:text-right shrink-0">
                       <p className="font-semibold text-neutral-900">{league.total_points} points</p>
                     </div>
                   </div>
@@ -783,8 +783,8 @@ const Dashboard: React.FC = () => {
           <h2 className="text-xl font-bold mb-4 text-neutral-900">Upcoming Leagues</h2>
           <div className="space-y-3">
             {futureLeagues.map((league) => (
-              <div key={league.id} className="flex items-center justify-between p-4 bg-neutral-50 rounded-lg border border-royalBlue">
-                <div>
+              <div key={league.id} className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 bg-neutral-50 rounded-lg border border-royalBlue">
+                <div className="min-w-0">
                   <h4 className="font-semibold text-neutral-900">{league.name}</h4>
                   <p className="text-sm text-neutral-500">
                     Starts: {formatCalendarDate(league.start_date)}
@@ -798,7 +798,7 @@ const Dashboard: React.FC = () => {
                 </div>
                 <Link
                   to={`/league/${league.id}`}
-                  className="bg-[#1e293b] hover:bg-royalBlue text-white px-4 py-2 rounded-lg font-semibold transition-colors shadow-lg"
+                  className="inline-flex shrink-0 items-center justify-center self-start bg-[#1e293b] hover:bg-royalBlue text-white px-4 py-2 rounded-lg font-semibold transition-colors shadow-lg"
                 >
                   View League
                 </Link>
@@ -814,8 +814,8 @@ const Dashboard: React.FC = () => {
           <h2 className="text-xl font-bold mb-4 text-neutral-900">Past Leagues</h2>
           <div className="space-y-3">
             {pastLeagues.map((league) => (
-              <div key={league.league_id} className="flex items-center justify-between p-4 bg-neutral-50 rounded-lg border border-royalBlue">
-                <div>
+              <div key={league.league_id} className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 bg-neutral-50 rounded-lg border border-royalBlue">
+                <div className="min-w-0">
                   <h4 className="font-semibold text-neutral-900">{league.league_name}</h4>
                   <p className="text-sm text-neutral-500">
                     Ended: {formatCalendarDate(league.end_date)}
@@ -826,7 +826,7 @@ const Dashboard: React.FC = () => {
                 </div>
                 <Link
                   to={`/league/${league.league_id}`}
-                  className="bg-[#1e293b] hover:bg-royalBlue text-white px-4 py-2 rounded-lg font-semibold transition-colors shadow-lg"
+                  className="inline-flex shrink-0 items-center justify-center self-start bg-[#1e293b] hover:bg-royalBlue text-white px-4 py-2 rounded-lg font-semibold transition-colors shadow-lg"
                 >
                   View League
                 </Link>

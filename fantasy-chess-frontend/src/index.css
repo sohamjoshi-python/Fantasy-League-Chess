@@ -82,8 +82,13 @@ img, video {
   block-size: auto;
 }
 
-:where(a, code) {
+:where(code, p a, li a, td a) {
   overflow-wrap: anywhere;
+}
+
+:where(button, [role='button'], nav a, a.flex, a.inline-flex) {
+  overflow-wrap: normal;
+  white-space: nowrap;
 }
 
 h1, h2, h3 {
