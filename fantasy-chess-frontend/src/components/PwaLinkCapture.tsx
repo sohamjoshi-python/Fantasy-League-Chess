@@ -4,6 +4,17 @@ import { isStandaloneDisplay } from '../lib/webPush'
 
 const APP_HOSTS = new Set(['fantasyleaguechess.com', 'www.fantasyleaguechess.com'])
 
+function hasBlockedHrefScheme(href: string) {
+  const scheme = href.trim().toLowerCase()
+  return (
+    scheme.startsWith('javascript:')
+    || scheme.startsWith('data:')
+    || scheme.startsWith('vbscript:')
+    || scheme.startsWith('mailto:')
+    || scheme.startsWith('tel:')
+  )
+}
+
 function isAppUrl(url: URL) {
   if (url.origin === window.location.origin) return true
   return APP_HOSTS.has(url.hostname) && APP_HOSTS.has(window.location.hostname)
@@ -35,7 +46,7 @@ export default function PwaLinkCapture() {
       if (!anchor || anchor.hasAttribute('download')) return
 
       const href = anchor.getAttribute('href')
-      if (!href || href.startsWith('mailto:') || href.startsWith('tel:') || href.startsWith('javascript:')) return
+      if (!href || hasBlockedHrefScheme(href)) return
 
       let url: URL
       try {
