@@ -418,15 +418,13 @@ const Navbar: React.FC = () => {
         document.body
       )}
       
-      {showInbox && (
-        <Inbox 
-          isOpen={showInbox} 
-          onClose={() => {
-            setShowInbox(false);
-            loadUnreadCount();
-          }} 
-        />
-      )}
+      <Inbox
+        isOpen={showInbox}
+        onClose={() => {
+          setShowInbox(false);
+          loadUnreadCount();
+        }}
+      />
     </header>
   )
 }

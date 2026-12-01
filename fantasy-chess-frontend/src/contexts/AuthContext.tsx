@@ -155,7 +155,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Handle different auth events
       if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
         if (session?.user) warmAccount(session.user.id)
-        setUser(session?.user ?? null)
+        setUser((prev) => {
+          const next = session?.user ?? null
+          // Tab-focus token refresh can re-fire SIGNED_IN with a new object.
+          if (event === 'SIGNED_IN' && prev?.id && prev.id === next?.id) return prev
+          return next
+        })
         setLoading(false)
       }
       

@@ -29,6 +29,8 @@ const Leaderboard = lazy(() => import('./pages/Leaderboard'))
 const PlayerHistory = lazy(() => import('./pages/PlayerHistory'))
 const Tos = lazy(() => import('./pages/tos'))
 const Privacy = lazy(() => import('./pages/privacy'))
+const StudioLobby = lazy(() => import('./pages/StudioLobby'))
+const StudioMatch = lazy(() => import('./pages/StudioMatch'))
 
 function AvatarShopPage() {
   const navigate = useNavigate();
@@ -86,6 +88,8 @@ function App() {
             <Route path="/tos" element={<Tos />} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="/player/:playerName" element={<ProtectedRoute><PlayerHistory /></ProtectedRoute>} />
+            <Route path="/studio" element={<StudioLobby />} />
+            <Route path="/studio/:code" element={<StudioMatch />} />
           </Routes>
           </Suspense>
         </main>

@@ -12,6 +12,9 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
   --gold: #d97706;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
   line-height: 1.5;
   font-weight: 400;
@@ -242,11 +245,11 @@ dialog::backdrop {
 
 @media (prefers-reduced-motion: no-preference) {
   .app-dialog[open] {
-    animation: dialog-in 280ms ease-out both;
+    animation: dialog-in 280ms var(--ease-out);
   }
 
   .app-dialog--sheet[open] {
-    animation: sheet-in 300ms ease-out both;
+    animation: sheet-in 300ms var(--ease-drawer);
   }
 }
 
@@ -268,7 +271,7 @@ dialog::backdrop {
   .app-dialog[open],
   .app-dialog--sheet[open],
   .animate-slide-in {
-    animation: fade-in 200ms ease both;
+    animation: fade-in 200ms ease;
     transform: none;
   }
 
@@ -401,4 +404,198 @@ code, .font-mono, .code-id {
 
 .animate-slide-in {
   animation: slide-in 0.3s ease-out;
+}
+
+.studio-timer {
+  display: block;
+  inline-size: 100%;
+  accent-color: #4f7ffb;
+}
+
+.studio-timer--low {
+  accent-color: #b45309;
+}
+
+.studio-chip--landing {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold);
+}
+
+.studio-face {
+  display: block;
+  flex-shrink: 0;
+  overflow: hidden;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 50%;
+  background: #e5e7eb;
+  -webkit-touch-callout: none;
+}
+
+.studio-face--hero {
+  width: 4.5rem;
+  height: 4.5rem;
+}
+
+.studio-face--seat {
+  width: 2rem;
+  height: 2rem;
+}
+
+.studio-face[data-handle='hansontwitch'] {
+  object-position: 50% 12%;
+}
+
+.studio-face--fallback {
+  display: grid;
+  place-content: center;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #1e3a8a;
+  background: #dbeafe;
+}
+
+.studio-face--hero.studio-face--fallback {
+  font-size: 1.25rem;
+}
+
+.studio-face--seat.studio-face--fallback {
+  font-size: 0.65rem;
+}
+
+@media (min-width: 640px) {
+  .studio-face--hero {
+    width: 5.5rem;
+    height: 5.5rem;
+  }
+}
+
+.studio-finale .studio-face {
+  box-shadow: 0 0 0 1px rgb(248 250 252 / 0.28);
+}
+
+.studio-finale .studio-face--fallback {
+  color: #fbbf24;
+  background: rgb(251 191 36 / 0.16);
+}
+
+@keyframes studio-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+}
+
+@keyframes studio-finale-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.97);
+  }
+}
+
+@keyframes studio-finale-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.studio-finale {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-content: center;
+  gap: 2.75rem;
+  min-block-size: min(72dvh, 42rem);
+  padding: 3.5rem 1.5rem 2.75rem;
+  border-radius: 1.5rem;
+  background:
+    radial-gradient(ellipse 70% 50% at 50% 0%, rgb(79 127 251 / 0.32), transparent 58%),
+    #0b1220;
+  color: #f8fafc;
+  color-scheme: dark;
+  text-align: center;
+}
+
+.studio-finale-kicker {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: #fbbf24;
+}
+
+.studio-finale-title {
+  margin-top: 0.55rem;
+  font-size: clamp(2.75rem, 9vw, 5rem);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 0.95;
+}
+
+.studio-finale-title--win {
+  color: #fbbf24;
+}
+
+.studio-finale-lineups {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem 2rem;
+  max-inline-size: 28rem;
+  margin-inline: auto;
+  text-align: start;
+}
+
+.studio-finale-lineups h2 {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgb(248 250 252 / 0.45);
+}
+
+.studio-finale-lineups ul {
+  margin-top: 0.65rem;
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.98rem;
+  font-weight: 500;
+}
+
+.studio-finale-lineups li {
+  overflow-wrap: anywhere;
+}
+
+.studio-finale-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 2.25rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .studio-hero,
+  .studio-player-card,
+  .studio-bid-reveal {
+    animation: studio-enter 280ms var(--ease-out) both;
+  }
+
+  .studio-chip {
+    animation: studio-enter 220ms var(--ease-out) both;
+  }
+
+  .studio-finale-lead {
+    animation: studio-finale-in 500ms var(--ease-out) both;
+  }
+
+  .studio-finale-support {
+    animation: studio-finale-in 400ms var(--ease-out) 140ms both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-finale-lead,
+  .studio-finale-support {
+    animation: studio-finale-fade 200ms var(--ease-out) both;
+  }
 }

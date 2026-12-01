@@ -5,7 +5,7 @@ import { ArrowLeft, Eye, EyeOff, CheckCircle, ChevronRight, ChevronDown } from '
 import logo from '../assets/fantasy-league-chess-logo-updated.png'
 import { getBrandName } from '../utils/browserDetection';
 import { publicErrorMessage } from '../lib/publicError';
-import { safeJoinNext } from '../lib/leagueJoinLink';
+import { safeReturnPath } from '../lib/leagueJoinLink';
 import { trackSignUp } from '../lib/googleAnalytics';
 
 const SignUp: React.FC = () => {
@@ -21,7 +21,7 @@ const SignUp: React.FC = () => {
   const { signUp, user } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const nextPath = safeJoinNext(searchParams.get('next'))
+  const nextPath = safeReturnPath(searchParams.get('next'))
 
   // Redirect authenticated users only when not showing signup success
   useEffect(() => {

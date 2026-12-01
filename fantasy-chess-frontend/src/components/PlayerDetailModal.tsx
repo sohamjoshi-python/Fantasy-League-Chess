@@ -8,14 +8,18 @@ import AppDialog, { DialogClose } from './ui/AppDialog'
 interface PlayerDetailModalProps {
   player: ChessPlayer
   onClose: () => void
+  /** Keep the current page; history opens in a new tab. */
+  historyInNewTab?: boolean
 }
 
-const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player, onClose }) => {
+const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player, onClose, historyInNewTab = false }) => {
   const navigate = useNavigate()
   const hasCareer = player.tt_career_games !== null && player.tt_career_games !== undefined
+  const historyPath = `/player/${player.id}`
+  const chessComHandle = player.username || player.name.toLowerCase().replace(/\s+/g, '')
 
   const handleViewHistory = () => {
-    navigate(`/player/${player.id}`)
+    navigate(historyPath)
     onClose()
   }
 
@@ -65,10 +69,16 @@ const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player, onClose }
           </div>
 
           {hasCareer && (
-            <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-4 text-center">
+            <div className="grid grid-cols-2 min-[480px]:grid-cols-4 gap-4 text-center">
               <div className="border border-gray-200 p-3 rounded-lg">
                 <div className="text-lg font-bold text-gray-900">{player.tt_career_events ?? 0}</div>
                 <div className="text-xs text-gray-600">Events</div>
+              </div>
+              <div className="border border-gray-200 p-3 rounded-lg">
+                <div className="text-lg font-bold text-gray-900">
+                  {player.tt_career_wins ?? 0}–{player.tt_career_draws ?? 0}–{player.tt_career_losses ?? 0}
+                </div>
+                <div className="text-xs text-gray-600">W-D-L</div>
               </div>
               <div className="border border-gray-200 p-3 rounded-lg">
                 <div className="text-lg font-bold text-gray-900">
@@ -96,23 +106,37 @@ const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player, onClose }
 
           {/* Chess.com Link */}
           <a
-            href={`https://www.chess.com/member/${player.username || player.name.toLowerCase().replace(/\s+/g, '')}`}
+            href={`https://www.chess.com/member/${chessComHandle}`}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center justify-center gap-2 w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 px-4 rounded-lg transition-colors"
           >
             <ExternalLink className="w-5 h-5" />
             View Profile on Chess.com
+            <span className="sr-only"> (opens in a new tab)</span>
           </a>
 
-          {/* View Full History Button */}
-          <button
-            onClick={handleViewHistory}
-            className="w-full bg-royalBlue hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2"
-          >
-            <Trophy className="w-5 h-5" />
-            View Complete Titled Tuesday History
-          </button>
+          {historyInNewTab ? (
+            <a
+              href={historyPath}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full bg-royalBlue hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2"
+            >
+              <Trophy className="w-5 h-5" />
+              View Complete Titled Tuesday History
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={handleViewHistory}
+              className="w-full bg-royalBlue hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2"
+            >
+              <Trophy className="w-5 h-5" />
+              View Complete Titled Tuesday History
+            </button>
+          )}
 
           {/* Performance Note */}
           <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">

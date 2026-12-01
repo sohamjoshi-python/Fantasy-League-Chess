@@ -6,7 +6,7 @@ import logo from '../assets/fantasy-league-chess-logo-updated.png'
 import { getBrandName } from '../utils/browserDetection'
 import { supabase } from '../lib/supabase'
 import { publicErrorMessage } from '../lib/publicError'
-import { safeJoinNext } from '../lib/leagueJoinLink'
+import { safeReturnPath } from '../lib/leagueJoinLink'
 
 const SignIn: React.FC = () => {
   const [email, setEmail] = useState('')
@@ -22,7 +22,7 @@ const SignIn: React.FC = () => {
   const { signIn } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const nextPath = safeJoinNext(searchParams.get('next'))
+  const nextPath = safeReturnPath(searchParams.get('next'))
 
   // Check for error in URL hash (from expired/invalid reset links)
   useEffect(() => {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 type AppDialogProps = {
   open: boolean
@@ -84,17 +85,11 @@ export default function AppDialog({
       dialog.removeEventListener('close', handleClose)
       dialog.removeEventListener('pointerdown', onPointerDown)
       dialog.removeEventListener('pointerup', onPointerUp)
+      if (dialog.open) dialog.close()
     }
   }, [])
 
-  useEffect(() => {
-    const dialog = dialogRef.current
-    return () => {
-      if (dialog?.open) dialog.close()
-    }
-  }, [])
-
-  return (
+  const node = (
     <dialog
       ref={dialogRef}
       aria-labelledby={labelledBy}
@@ -105,4 +100,7 @@ export default function AppDialog({
       {children}
     </dialog>
   )
+
+  if (typeof document === 'undefined') return node
+  return createPortal(node, document.body)
 }
