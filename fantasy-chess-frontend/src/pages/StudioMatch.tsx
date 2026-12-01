@@ -26,6 +26,7 @@ import {
   studioMatchUrl,
   studioPlaceBid,
   studioStartGame,
+  studioStartNextRound,
   studioTick,
   type StudioGame,
 } from '../lib/studio'
@@ -251,7 +252,7 @@ export default function StudioMatch() {
   useEffect(() => {
     if (!game) return
     const bothLocked = game.phase === 'bidding' && game.host_has_bid && game.guest_has_bid
-    if (game.phase !== 'bidding' && game.phase !== 'revealed' && game.phase !== 'awarding') return
+    if (game.phase !== 'bidding' && game.phase !== 'awarding') return
     if (!bothLocked && msLeft > 0) return
     if (ticking.current) return
     ticking.current = true
@@ -294,12 +295,8 @@ export default function StudioMatch() {
   const iWonMatch = myTotal > theirTotal
   const matchTie = scores != null && myTotal === theirTotal
   const myLineupFull = myIds.length >= STUDIO_LINEUP_SIZE
-  const timerMax =
-    game?.phase === 'awarding'
-      ? STUDIO_AWARD_SECONDS * 1000
-      : game?.phase === 'revealed'
-        ? 5000
-        : STUDIO_BID_SECONDS * 1000
+  const timerMax = game?.phase === 'awarding' ? STUDIO_AWARD_SECONDS * 1000 : STUDIO_BID_SECONDS * 1000
+  const nextIsFinal = myIds.length + theirIds.length >= STUDIO_LINEUP_SIZE * 2
   const timerValue = Math.min(timerMax, msLeft)
   const awardingToYou = Boolean(game?.phase === 'awarding' && game.reveal_winner_id && user && game.reveal_winner_id === user.id)
 
@@ -330,6 +327,19 @@ export default function StudioMatch() {
       setGame(await studioPlaceBid(game.id, amount))
     } catch (err) {
       setBidError(publicErrorMessage(err, 'Could not lock that bid.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const startNextRound = async () => {
+    if (!game) return
+    setBusy(true)
+    setError('')
+    try {
+      setGame(await studioStartNextRound(game.id))
+    } catch (err) {
+      setError(publicErrorMessage(err, 'Could not start the next round.'))
     } finally {
       setBusy(false)
     }
@@ -525,24 +535,22 @@ export default function StudioMatch() {
                   View stats
                 </button>
 
-                <div className="mt-6">
-                  <label htmlFor={timerLabelId} className="sr-only">
-                    {game.phase === 'bidding'
-                      ? 'Seconds left to bid'
-                      : game.phase === 'awarding'
-                        ? 'Seconds until the next remainder player'
-                        : 'Seconds until the next player'}
-                  </label>
-                  <progress
-                    id={timerLabelId}
-                    className={`studio-timer ${secondsLeft <= 5 ? 'studio-timer--low' : ''}`}
-                    max={timerMax}
-                    value={timerValue}
-                  />
-                  <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-neutral-900">
-                    {game.phase === 'bidding' ? secondsLeft : Math.max(secondsLeft, 0)}s
-                  </p>
-                </div>
+                {game.phase !== 'revealed' ? (
+                  <div className="mt-6">
+                    <label htmlFor={timerLabelId} className="sr-only">
+                      {game.phase === 'bidding' ? 'Seconds left to bid' : 'Seconds until the next remainder player'}
+                    </label>
+                    <progress
+                      id={timerLabelId}
+                      className={`studio-timer ${secondsLeft <= 5 ? 'studio-timer--low' : ''}`}
+                      max={timerMax}
+                      value={timerValue}
+                    />
+                    <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-neutral-900">
+                      {Math.max(secondsLeft, 0)}s
+                    </p>
+                  </div>
+                ) : null}
 
                 {game.phase === 'awarding' ? (
                   <p className="mt-6 text-base font-medium text-neutral-800" role="status">
@@ -610,6 +618,22 @@ export default function StudioMatch() {
                         ? `${studioDisplayName(current.name)} is yours${(myReveal || 0) < 0 ? `, and you collect ${formatStudioMoney(Math.abs(myReveal || 0))}` : myReveal ? ` for ${formatStudioMoney(myReveal)}` : ''}.`
                         : `${opponentName} takes ${studioDisplayName(current.name)}.`}
                     </p>
+                    {game.is_host ? (
+                      <button
+                        type="button"
+                        onClick={startNextRound}
+                        disabled={busy}
+                        className="col-span-2 mt-1 rounded-lg bg-royalBlue px-5 py-3 font-semibold text-white disabled:opacity-50"
+                      >
+                        {busy ? 'Starting…' : nextIsFinal ? 'Show final' : 'Start next round'}
+                      </button>
+                    ) : (
+                      <p className="col-span-2 text-sm text-neutral-500">
+                        {nextIsFinal
+                          ? 'Waiting for the host to show the final.'
+                          : 'Waiting for the host to start the next round.'}
+                      </p>
+                    )}
                   </div>
                 )}
               </article>

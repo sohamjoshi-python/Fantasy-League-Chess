@@ -195,6 +195,10 @@ export function studioStartGame(gameId: string) {
   return rpcGame('studio_start_game', { p_game_id: gameId })
 }
 
+export function studioStartNextRound(gameId: string) {
+  return rpcGame('studio_start_next_round', { p_game_id: gameId })
+}
+
 export function studioPlaceBid(gameId: string, amount: number) {
   return rpcGame('studio_place_bid', { p_game_id: gameId, p_amount: amount })
 }
