@@ -536,6 +536,15 @@ code, .font-mono, .code-id {
   color: #fbbf24;
 }
 
+.studio-finale-you {
+  margin-inline-start: 0.3em;
+  font-size: 0.32em;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+  color: rgb(248 250 252 / 0.55);
+}
+
 .studio-finale-lineups {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -282,6 +282,9 @@ export default function StudioMatch() {
   const opponentName = game
     ? (game.is_host ? game.guest_username : game.host_username) || 'Opponent'
     : 'Opponent'
+  const myName = game
+    ? (game.is_host ? game.host_username : game.guest_username) || 'You'
+    : 'You'
   const iWonPlayer = Boolean(game?.reveal_winner_id && user && game.reveal_winner_id === user.id)
   const myReveal = game ? (game.is_host ? game.reveal_host_bid : game.reveal_guest_bid) : null
   const theirReveal = game ? (game.is_host ? game.reveal_guest_bid : game.reveal_host_bid) : null
@@ -646,7 +649,14 @@ export default function StudioMatch() {
             <header className="studio-finale-lead">
               <p className="studio-finale-kicker">Final</p>
               <h1 className={`studio-finale-title${iWonMatch ? ' studio-finale-title--win' : ''}`}>
-                {matchTie ? 'Draw' : iWonMatch ? 'You win' : `${opponentName} wins`}
+                {matchTie ? (
+                  'Draw'
+                ) : (
+                  <>
+                    {iWonMatch ? myName : opponentName} wins
+                    {iWonMatch ? <span className="studio-finale-you">(You)</span> : null}
+                  </>
+                )}
               </h1>
             </header>
 
