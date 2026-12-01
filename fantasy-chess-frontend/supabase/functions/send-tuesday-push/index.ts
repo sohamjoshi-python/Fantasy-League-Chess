@@ -72,8 +72,24 @@ serve(async (req) => {
 
     const { data: subscriptions, error } = await supabase
       .from('push_subscriptions')
-      .select('id, endpoint, p256dh, auth')
+      .select('id, user_id, endpoint, p256dh, auth')
     if (error) throw error
+
+    const userIds = [...new Set((subscriptions || []).map((row) => row.user_id).filter(Boolean))]
+    if (userIds.length > 0) {
+      const { error: inboxError } = await supabase.from('notifications').insert(
+        userIds.map((userId) => ({
+          user_id: userId,
+          title: REMINDER.title,
+          message: REMINDER.body,
+          type: 'lineup_reminder',
+          is_read: false,
+          push_dispatched: true,
+          data: { link: '/dashboard', source: 'send-tuesday-push' },
+        })),
+      )
+      if (inboxError) throw inboxError
+    }
 
     const { sent, removed } = await sendPushToSubscriptions(supabase, subscriptions || [], {
       ...REMINDER,

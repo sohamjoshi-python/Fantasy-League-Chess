@@ -66,7 +66,7 @@ serve(async (req) => {
       title: claimed.title || 'Fantasy League Chess',
       body: claimed.message || 'You have a new update.',
       url: link,
-      tag: `${claimed.type || 'general'}:${claimed.league_id || claimed.id}`,
+      tag: `inbox:${claimed.id}`,
     })
 
     return json({ success: true, ...result, notificationId: claimed.id })

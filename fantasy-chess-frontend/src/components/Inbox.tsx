@@ -91,6 +91,8 @@ const Inbox: React.FC<InboxProps> = ({ isOpen, onClose }) => {
         return <UserX className="w-5 h-5 text-red-600" />;
       case 'league_joined':
         return <UserPlus className="w-5 h-5 text-green-600" />;
+      case 'lineup_reminder':
+        return <Calendar className="w-5 h-5 text-royalBlue" />;
       default:
         return <Bell className="w-5 h-5 text-gray-600" />;
     }

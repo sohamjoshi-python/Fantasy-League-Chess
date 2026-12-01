@@ -19,9 +19,12 @@ dist-ssr
 !.env.*.example
 *.pem
 *.key
+.env.keys
 credentials.json
 secrets.json
 *.local
+scripts/vapid.local.json
+scripts/*.sent.json
 
 # Editor / OS
 .vscode/*

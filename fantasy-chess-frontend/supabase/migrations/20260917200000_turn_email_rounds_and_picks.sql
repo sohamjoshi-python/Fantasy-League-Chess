@@ -183,7 +183,7 @@ DECLARE
     subject text;
     html_content text;
     text_content text;
-    anon_key constant text := 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndkYnd6dm5rZmJ5emF6b2RmaHN3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3MzQ5NzQ4MDAsImV4cCI6MjA1MDU1MDgwMH0.0PT7ZAC8wGjVEw4Tv_1Oob9BfxPOtzTXmPKfwX7qdJA';
+    anon_key text := NULLIF(current_setting('app.settings.anon_key', true), '');
     functions_url constant text := 'https://wdbwzvnkfbyzazodfhsw.supabase.co/functions/v1/send-resend-email';
 BEGIN
     IF p_league_id IS NULL THEN
@@ -257,6 +257,11 @@ BEGIN
             END,
             league_url
         );
+
+        IF anon_key IS NULL THEN
+            RAISE WARNING 'marketplace turn email skipped: app.settings.anon_key is not set';
+            CONTINUE;
+        END IF;
 
         BEGIN
             PERFORM net.http_post(

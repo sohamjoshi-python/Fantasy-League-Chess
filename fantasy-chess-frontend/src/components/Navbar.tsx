@@ -5,6 +5,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { ArrowLeft, LogIn, UserPlus, HelpCircle, Bell, Menu, X } from 'lucide-react'
 import { getUnreadNotificationCount, supabase } from '../lib/supabase'
+import { showInboxAlert } from '../lib/webPush'
 import { prefetchUser, readView } from '../lib/viewCache'
 import type { User as ProfileUser } from '../types'
 import Inbox from './Inbox'
@@ -76,12 +77,39 @@ const Navbar: React.FC = () => {
         .on(
           'postgres_changes',
           { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` },
-          () => { loadUnreadCount(); }
+          (payload) => {
+            loadUnreadCount()
+            const row = payload.new as {
+              id?: string
+              title?: string
+              message?: string
+              data?: { link?: string | null }
+            }
+            if (!row?.title || !row?.message) return
+            const link = typeof row.data?.link === 'string' && row.data.link.startsWith('/')
+              ? row.data.link
+              : '/dashboard'
+            void showInboxAlert({
+              title: row.title,
+              body: row.message,
+              url: link,
+              tag: row.id ? `inbox:${row.id}` : 'fantasy-league-chess',
+            })
+          },
         )
         .on(
           'postgres_changes',
           { event: 'INSERT', schema: 'public', table: 'trade_notifications', filter: `user_id=eq.${user.id}` },
-          () => { loadUnreadCount(); }
+          (payload) => {
+            loadUnreadCount()
+            const row = payload.new as { trade_id?: string }
+            void showInboxAlert({
+              title: 'New trade offer',
+              body: 'Someone listed a player in your league.',
+              url: '/dashboard',
+              tag: row.trade_id ? `trade:${row.trade_id}` : 'trade',
+            })
+          },
         )
         .subscribe();
       return () => {

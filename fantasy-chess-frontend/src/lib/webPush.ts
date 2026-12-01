@@ -50,6 +50,7 @@ export async function savePushSubscription(userId: string, subscription: PushSub
 
 export async function enablePushNotifications(userId: string): Promise<void> {
   const registration = await navigator.serviceWorker.register('/sw.js')
+  await navigator.serviceWorker.ready
   const permission = await Notification.requestPermission()
   if (permission !== 'granted') {
     throw new Error('Notifications are blocked. Allow them in the browser settings, then try again.')
@@ -63,6 +64,25 @@ export async function enablePushNotifications(userId: string): Promise<void> {
     })
   }
   await savePushSubscription(userId, subscription)
+}
+
+export async function showInboxAlert(alert: {
+  title: string
+  body: string
+  url?: string
+  tag?: string
+}): Promise<void> {
+  if (!canUseWebPush() || Notification.permission !== 'granted') return
+  const registration = await navigator.serviceWorker.ready.catch(() => null)
+  if (!registration) return
+  await registration.showNotification(alert.title || 'Fantasy League Chess', {
+    body: alert.body,
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    tag: alert.tag || 'fantasy-league-chess',
+    renotify: true,
+    data: { url: alert.url || '/dashboard' },
+  })
 }
 
 export async function disablePushNotifications(userId: string): Promise<void> {

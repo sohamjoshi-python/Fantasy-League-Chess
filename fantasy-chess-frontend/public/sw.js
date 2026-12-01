@@ -1,4 +1,4 @@
-const CACHE = 'flc-shell-v4'
+const CACHE = 'flc-shell-v5'
 const SHELL = ['/', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png']
 
 self.addEventListener('install', (event) => {
@@ -50,13 +50,14 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('push', (event) => {
   const payload = {
     title: 'Fantasy League Chess',
-    body: 'Titled Tuesday starts tomorrow. Set your lineup before it locks.',
+    body: 'You have a new update.',
     url: '/dashboard',
+    tag: 'fantasy-league-chess',
   }
   try {
     if (event.data) Object.assign(payload, event.data.json())
   } catch {
-    // Keep the default reminder if the payload is not JSON.
+    // Keep the default copy if the payload is not JSON.
   }
 
   event.waitUntil(
@@ -65,6 +66,7 @@ self.addEventListener('push', (event) => {
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
       tag: payload.tag || payload.url || 'fantasy-league-chess',
+      renotify: true,
       data: { url: payload.url || '/dashboard' },
     }),
   )

@@ -1,4 +1,5 @@
 import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { getSecretKey } from './supabaseKeys.ts'
 
 /** Email only after the user has been away longer than this. */
 export const ACTIVE_WINDOW_MS = 30 * 60 * 1000
@@ -21,6 +22,25 @@ export async function recipientIsActive(
   return Date.now() - seenAt <= ACTIVE_WINDOW_MS
 }
 
+async function dispatchInboxPush(notificationId: string) {
+  const base = Deno.env.get('SUPABASE_URL')
+  if (!base) return
+  try {
+    const key = getSecretKey()
+    await fetch(`${base}/functions/v1/send-inbox-push`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${key}`,
+        apikey: key,
+      },
+      body: JSON.stringify({ notificationId }),
+    })
+  } catch {
+    // The INSERT trigger also dispatches; a failed backup must not drop the inbox row.
+  }
+}
+
 export async function insertSiteNotification(
   supabase: SupabaseClient,
   row: {
@@ -32,18 +52,23 @@ export async function insertSiteNotification(
     data?: Record<string, unknown>
   },
 ): Promise<boolean> {
-  const { error } = await supabase.from('notifications').insert({
-    user_id: row.userId,
-    league_id: row.leagueId || null,
-    title: row.title,
-    message: row.message,
-    type: row.type,
-    is_read: false,
-    data: row.data || {},
-  })
+  const { data, error } = await supabase
+    .from('notifications')
+    .insert({
+      user_id: row.userId,
+      league_id: row.leagueId || null,
+      title: row.title,
+      message: row.message,
+      type: row.type,
+      is_read: false,
+      data: row.data || {},
+    })
+    .select('id')
+    .maybeSingle()
   if (error) {
     console.error('notification insert failed')
     return false
   }
+  if (data?.id) await dispatchInboxPush(data.id)
   return true
 }
