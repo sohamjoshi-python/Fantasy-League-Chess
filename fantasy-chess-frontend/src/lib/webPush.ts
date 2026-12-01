@@ -75,14 +75,15 @@ export async function showInboxAlert(alert: {
   if (!canUseWebPush() || Notification.permission !== 'granted') return
   const registration = await navigator.serviceWorker.ready.catch(() => null)
   if (!registration) return
-  await registration.showNotification(alert.title || 'Fantasy League Chess', {
+  const options: NotificationOptions & { renotify?: boolean } = {
     body: alert.body,
     icon: '/icons/icon-192.png',
     badge: '/icons/icon-192.png',
     tag: alert.tag || 'fantasy-league-chess',
     renotify: true,
     data: { url: alert.url || '/dashboard' },
-  })
+  }
+  await registration.showNotification(alert.title || 'Fantasy League Chess', options)
 }
 
 export async function disablePushNotifications(userId: string): Promise<void> {
