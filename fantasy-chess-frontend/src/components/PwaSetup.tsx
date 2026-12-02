@@ -61,10 +61,8 @@ export default function PwaSetup() {
   if (location.pathname === '/tutorial') return null
 
   const ios = typeof navigator !== 'undefined' && isIos()
-  const permission = typeof Notification !== 'undefined' ? Notification.permission : 'denied'
   const showInstall = !standalone && !installDismissed && ios
-  const showReminder = Boolean(user) && canUseWebPush() && (!ios || standalone)
-    && !(reminderDismissed && permission !== 'default')
+  const showReminder = Boolean(user) && canUseWebPush() && (!ios || standalone) && !reminderDismissed
   if (!showInstall && !showReminder) return null
 
   const dismissInstall = () => {
@@ -118,7 +116,7 @@ export default function PwaSetup() {
                   It opens full screen, with the app icon, and no browser bar.
                 </p>
               </div>
-              <button type="button" onClick={dismissInstall} className="min-h-11 min-w-11 text-neutral-500" aria-label="Dismiss">
+              <button type="button" onClick={dismissInstall} className="relative z-10 shrink-0 min-h-11 min-w-11 text-neutral-500" aria-label="Close">
                 ✕
               </button>
             </div>
@@ -137,11 +135,9 @@ export default function PwaSetup() {
                   Lock-screen alerts for the same updates as the bell, plus a Monday lineup reminder before Titled Tuesday.
                 </p>
               </div>
-              {!showInstall && (
-                <button type="button" onClick={dismissReminder} className="min-h-11 min-w-11 text-neutral-500" aria-label="Dismiss reminder">
-                  ✕
-                </button>
-              )}
+              <button type="button" onClick={dismissReminder} className="relative z-10 shrink-0 min-h-11 min-w-11 text-neutral-500" aria-label="Close">
+                ✕
+              </button>
             </div>
             {subscribed ? (
               <button
