@@ -17,8 +17,9 @@ const SignUp: React.FC = () => {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
   const [showTerms, setShowTerms] = useState(false)
+  const [resendNote, setResendNote] = useState('')
 
-  const { signUp, user } = useAuth()
+  const { signUp, user, resendConfirmation } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const nextPath = safeReturnPath(searchParams.get('next'))
@@ -77,8 +78,28 @@ const SignUp: React.FC = () => {
               Check your email and open the confirmation link. It takes you straight to Join a League.
             </p>
             <p className="text-sm text-neutral-600">
-              You can close this page. The link signs you in.
+              Open the link on this same device. If nothing happens, send it again.
             </p>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={async () => {
+                setLoading(true)
+                setResendNote('')
+                try {
+                  await resendConfirmation(email)
+                  setResendNote('Sent a new confirmation email.')
+                } catch (resendError: unknown) {
+                  setResendNote(publicErrorMessage(resendError, 'Could not resend the confirmation email.'))
+                } finally {
+                  setLoading(false)
+                }
+              }}
+              className="mt-6 text-royalBlue hover:text-blue-700 font-semibold"
+            >
+              {loading ? 'Sending…' : 'Resend confirmation email'}
+            </button>
+            {resendNote && <p className="text-sm text-neutral-600 mt-3">{resendNote}</p>}
           </div>
         </div>
       </div>

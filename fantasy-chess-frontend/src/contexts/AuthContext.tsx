@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { User } from '@supabase/supabase-js'
-import { supabase } from '../lib/supabase'
+import { supabase, supabaseAuthReady } from '../lib/supabase'
+import { consumeAuthRedirect } from '../lib/consumeAuthRedirect'
 import { clearUserViews, warmAccount } from '../lib/viewCache'
 import { sendWelcomeEmail } from '../lib/resend-email'
 
@@ -10,6 +11,7 @@ interface AuthContextType {
   isNewUser: boolean
   signIn: (email: string, password: string) => Promise<void>
   signUp: (email: string, password: string, displayName: string) => Promise<{ needsEmailConfirmation: boolean }>
+  resendConfirmation: (email: string) => Promise<void>
   signOut: () => Promise<void>
 }
 
@@ -141,12 +143,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isNewUser, setIsNewUser] = useState(false)
 
   useEffect(() => {
-    // Get initial session
+    // Wait until confirmation / recovery tokens in the URL have been consumed.
     setLoading(true)
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) warmAccount(session.user.id)
-      setUser(session?.user ?? null)
-    }).finally(() => setLoading(false))
+    void supabaseAuthReady
+      .then(() => consumeAuthRedirect(supabase))
+      .then(() => supabase.auth.getSession())
+      .then(({ data: { session } }) => {
+        if (session?.user) warmAccount(session.user.id)
+        setUser(session?.user ?? null)
+      })
+      .finally(() => setLoading(false))
 
     // Listen for auth changes
     const {
@@ -262,6 +268,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }
 
+  const resendConfirmation = async (email: string) => {
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email,
+      options: { emailRedirectTo: `${window.location.origin}/join-league` },
+    })
+    if (error) throw error
+  }
+
   const signOut = async () => {
     if (user) clearUserViews(user.id)
     const { error } = await supabase.auth.signOut()
@@ -274,6 +289,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     isNewUser,
     signIn,
     signUp,
+    resendConfirmation,
     signOut,
   }
 

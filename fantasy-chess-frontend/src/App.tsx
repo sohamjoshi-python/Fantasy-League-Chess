@@ -1,5 +1,8 @@
 import { lazy, Suspense, useEffect, useRef } from 'react'
 import { BrowserRouter as Router, Routes, Route, useLocation, useNavigate } from 'react-router-dom'
+import { useAuth } from './contexts/AuthContext'
+import { consumeAuthRedirect } from './lib/consumeAuthRedirect'
+import { supabase } from './lib/supabase'
 import { trackPageView } from './lib/googleAnalytics'
 import { Analytics } from '@vercel/analytics/react'
 import { SpeedInsights } from '@vercel/speed-insights/react'
@@ -42,6 +45,32 @@ function AvatarShopPage() {
   );
 }
 
+function AuthConfirm() {
+  const { user, loading } = useAuth()
+  const navigate = useNavigate()
+
+  useEffect(() => {
+    if (loading) return
+    navigate(user ? '/join-league' : '/signin', { replace: true })
+  }, [user, loading, navigate])
+
+  return (
+    <div className="flex items-center justify-center py-24">
+      <LoadingSpinner size="lg" />
+    </div>
+  )
+}
+
+function AuthLinkHandler() {
+  const location = useLocation()
+
+  useEffect(() => {
+    void consumeAuthRedirect(supabase)
+  }, [location.search, location.hash, location.pathname])
+
+  return null
+}
+
 function GoogleAnalyticsPageViews() {
   const location = useLocation()
   const skipFirstView = useRef(true)
@@ -61,6 +90,7 @@ function App() {
   return (
     <Router>
       <GoogleAnalyticsPageViews />
+      <AuthLinkHandler />
       <PwaLinkCapture />
       <NewUserRedirect />
       <div className="min-h-screen flex flex-col w-full min-w-0">
@@ -78,6 +108,7 @@ function App() {
             <Route path="/help/rules" element={<Help />} />
             <Route path="/tutorial" element={<ProtectedRoute><Tutorial /></ProtectedRoute>} />
             <Route path="/email-confirmed" element={<EmailConfirmationSuccess />} />
+            <Route path="/auth/confirm" element={<AuthConfirm />} />
             <Route path="/onboarding" element={<Onboarding />} />
             <Route path="/signup" element={<SignUp />} />
             <Route path="/signin" element={<SignIn />} />

@@ -18,8 +18,10 @@ const SignIn: React.FC = () => {
   const [showForgotPassword, setShowForgotPassword] = useState(false)
   const [resetEmailSent, setResetEmailSent] = useState(false)
   const [resetRequestTime, setResetRequestTime] = useState<string>('')
+  const [needsConfirmation, setNeedsConfirmation] = useState(false)
+  const [resendNote, setResendNote] = useState('')
 
-  const { signIn } = useAuth()
+  const { signIn, resendConfirmation } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const nextPath = safeReturnPath(searchParams.get('next'))
@@ -47,13 +49,17 @@ const SignIn: React.FC = () => {
     setLoading(true)
 
     try {
+      setNeedsConfirmation(false)
+      setResendNote('')
       await signIn(email, password)
       setSuccess(true)
       setTimeout(() => {
         navigate(nextPath || '/dashboard')
       }, 1000)
     } catch (error: any) {
-      setError(publicErrorMessage(error, 'Failed to sign in'))
+      const message = publicErrorMessage(error, 'Failed to sign in')
+      setError(message)
+      setNeedsConfirmation(/not confirmed/i.test(error?.message || message))
     } finally {
       setLoading(false)
     }
@@ -339,6 +345,28 @@ const SignIn: React.FC = () => {
                     Your password reset link has expired. Please request a new one using the "Forgot Password?" link below.
                   </p>
                 )}
+                {needsConfirmation && (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={async () => {
+                      setLoading(true)
+                      setResendNote('')
+                      try {
+                        await resendConfirmation(email)
+                        setResendNote('Confirmation email sent. Open the new link on this device.')
+                      } catch (resendError: unknown) {
+                        setResendNote(publicErrorMessage(resendError, 'Could not resend the confirmation email.'))
+                      } finally {
+                        setLoading(false)
+                      }
+                    }}
+                    className="mt-3 text-sm text-royalBlue hover:text-blue-700 font-semibold"
+                  >
+                    Resend confirmation email
+                  </button>
+                )}
+                {resendNote && <p className="text-sm text-neutral-700 mt-2">{resendNote}</p>}
               </div>
             )}
 

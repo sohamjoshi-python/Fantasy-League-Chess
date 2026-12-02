@@ -1,4 +1,5 @@
 ﻿import { createClient, SupabaseClient } from '@supabase/supabase-js'
+import { consumeAuthRedirect } from './consumeAuthRedirect'
 import { Bot, League } from '../types'
 import {
   compareCalendarDates,
@@ -40,7 +41,10 @@ if (!isSupabaseConfigured) {
 
 // Ensure a single Supabase client instance in the browser to avoid multiple auth subscriptions
 declare global {
-  interface Window { __supabaseClient?: SupabaseClient }
+  interface Window {
+    __supabaseClient?: SupabaseClient
+    __supabaseAuthReady?: Promise<void>
+  }
 }
 
 export const CHESS_PLAYER_COLUMNS =
@@ -101,22 +105,32 @@ export const supabase: SupabaseClient = ((): SupabaseClient => {
     return createClient(url, publishableKey)
   }
   if (!window.__supabaseClient) {
-    window.__supabaseClient = createClient(url, publishableKey)
-    // Recovery and confirmation links put tokens in the URL hash. GoTrue only
-    // reads that URL after it acquires a lock, so stripping the hash here
-    // makes a brand-new reset link look expired. Clear the tokens after the
-    // session has been read. Leave error fragments for the page to display.
-    void window.__supabaseClient.auth.getSession().finally(() => {
-      const hash = window.location.hash
-      if (hash.includes('access_token') || hash.includes('refresh_token')) {
-        const current = new URL(window.location.href)
-        current.hash = ''
-        window.history.replaceState(window.history.state, '', current.pathname + current.search)
-      }
+    window.__supabaseClient = createClient(url, publishableKey, {
+      auth: { detectSessionInUrl: true, flowType: 'pkce' },
     })
+    window.__supabaseAuthReady = consumeAuthRedirect(window.__supabaseClient)
+      .then(() => window.__supabaseClient!.auth.getSession())
+      .finally(() => {
+        // Recovery and confirmation links put tokens in the URL hash. GoTrue only
+        // reads that URL after it acquires a lock, so stripping the hash here
+        // makes a brand-new reset link look expired. Clear the tokens after the
+        // session has been read. Leave error fragments for the page to display.
+        const hash = window.location.hash
+        if (hash.includes('access_token') || hash.includes('refresh_token')) {
+          const current = new URL(window.location.href)
+          current.hash = ''
+          window.history.replaceState(window.history.state, '', current.pathname + current.search)
+        }
+      })
+      .then(() => undefined)
   }
   return window.__supabaseClient
 })()
+
+export const supabaseAuthReady: Promise<void> =
+  typeof window === 'undefined'
+    ? Promise.resolve()
+    : window.__supabaseAuthReady ?? Promise.resolve()
 
 /**
  * Call the process_weekly_results_enhanced RPC to calculate and update all lineup points for a given week.
