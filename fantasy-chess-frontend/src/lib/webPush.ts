@@ -1,3 +1,4 @@
+import { requestPersistentStorage } from './authStorage'
 import { supabase } from './supabase'
 import { VAPID_PUBLIC_KEY } from './vapid'
 
@@ -49,12 +50,31 @@ export async function savePushSubscription(userId: string, subscription: PushSub
 }
 
 export async function enablePushNotifications(userId: string): Promise<void> {
+  await requestPersistentStorage()
   const registration = await navigator.serviceWorker.register('/sw.js')
   await navigator.serviceWorker.ready
   const permission = await Notification.requestPermission()
   if (permission !== 'granted') {
     throw new Error('Notifications are blocked. Allow them in the browser settings, then try again.')
   }
+
+  await bindPushSubscription(userId, registration)
+}
+
+/** Re-attach this device to the signed-in user so lock-screen alerts survive app close. */
+export async function keepPushAlive(userId: string): Promise<void> {
+  if (!canUseWebPush()) return
+  await requestPersistentStorage()
+  const registration = await navigator.serviceWorker.register('/sw.js').catch(() => null)
+  if (!registration) return
+  await navigator.serviceWorker.ready.catch(() => null)
+  if (Notification.permission !== 'granted') return
+  await bindPushSubscription(userId, registration)
+}
+
+async function bindPushSubscription(userId: string, registration: ServiceWorkerRegistration): Promise<void> {
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user || user.id !== userId) return
 
   let subscription = await registration.pushManager.getSubscription()
   if (!subscription) {
@@ -63,7 +83,24 @@ export async function enablePushNotifications(userId: string): Promise<void> {
       applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) as BufferSource,
     })
   }
-  await savePushSubscription(userId, subscription)
+  await savePushSubscription(user.id, subscription)
+}
+
+export async function replayMissedInboxPush(): Promise<void> {
+  const since = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString()
+  const { data, error } = await supabase
+    .from('notifications')
+    .select('id')
+    .eq('push_dispatched', false)
+    .eq('is_read', false)
+    .gte('created_at', since)
+    .limit(20)
+  if (error || !data?.length) return
+  await Promise.all(
+    data.map((row) =>
+      supabase.functions.invoke('send-inbox-push', { body: { notificationId: row.id } }).catch(() => undefined),
+    ),
+  )
 }
 
 export async function showInboxAlert(alert: {

@@ -1,5 +1,6 @@
 import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { getSecretKey } from './supabaseKeys.ts'
+import { configureWebPush, sendPushToUser } from './webPush.ts'
 
 /** Email only after the user has been away longer than this. */
 export const ACTIVE_WINDOW_MS = 30 * 60 * 1000
@@ -69,6 +70,24 @@ export async function insertSiteNotification(
     console.error('notification insert failed')
     return false
   }
-  if (data?.id) await dispatchInboxPush(data.id)
+  if (!data?.id) return true
+
+  const link = typeof row.data?.link === 'string' && row.data.link.startsWith('/')
+    ? row.data.link
+    : row.leagueId
+      ? `/league/${row.leagueId}`
+      : '/dashboard'
+  try {
+    configureWebPush()
+    await sendPushToUser(supabase, row.userId, {
+      title: row.title,
+      body: row.message,
+      url: link,
+      tag: `inbox:${data.id}`,
+    })
+    await supabase.from('notifications').update({ push_dispatched: true }).eq('id', data.id)
+  } catch {
+    await dispatchInboxPush(data.id)
+  }
   return true
 }

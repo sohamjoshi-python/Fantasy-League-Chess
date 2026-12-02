@@ -1,4 +1,5 @@
 ﻿import { createClient, SupabaseClient } from '@supabase/supabase-js'
+import { authStorage, hydrateAuthStorage, sessionTokensFromStorage } from './authStorage'
 import { consumeAuthRedirect } from './consumeAuthRedirect'
 import { Bot, League } from '../types'
 import {
@@ -106,10 +107,28 @@ export const supabase: SupabaseClient = ((): SupabaseClient => {
   }
   if (!window.__supabaseClient) {
     window.__supabaseClient = createClient(url, publishableKey, {
-      auth: { detectSessionInUrl: true, flowType: 'pkce' },
+      auth: {
+        detectSessionInUrl: true,
+        flowType: 'pkce',
+        persistSession: true,
+        autoRefreshToken: true,
+        storage: authStorage,
+      },
     })
-    window.__supabaseAuthReady = consumeAuthRedirect(window.__supabaseClient)
-      .then(() => window.__supabaseClient!.auth.getSession())
+    window.__supabaseAuthReady = hydrateAuthStorage()
+      .then(() => consumeAuthRedirect(window.__supabaseClient!))
+      .then(async () => {
+        const client = window.__supabaseClient!
+        let { data: { session } } = await client.auth.getSession()
+        if (!session) {
+          const tokens = sessionTokensFromStorage()
+          if (tokens) {
+            await client.auth.setSession(tokens)
+            ;({ data: { session } } = await client.auth.getSession())
+          }
+        }
+        return session
+      })
       .finally(() => {
         // Recovery and confirmation links put tokens in the URL hash. GoTrue only
         // reads that URL after it acquires a lock, so stripping the hash here

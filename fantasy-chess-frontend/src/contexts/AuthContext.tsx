@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react'
 import { User } from '@supabase/supabase-js'
 import { supabase, supabaseAuthReady } from '../lib/supabase'
 import { consumeAuthRedirect } from '../lib/consumeAuthRedirect'
+import { keepPushAlive, replayMissedInboxPush } from '../lib/webPush'
 import { clearUserViews, warmAccount } from '../lib/viewCache'
 import { sendWelcomeEmail } from '../lib/resend-email'
 
@@ -159,12 +160,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
       // Handle different auth events
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED' || event === 'TOKEN_REFRESHED') {
         if (session?.user) warmAccount(session.user.id)
         setUser((prev) => {
           const next = session?.user ?? null
           // Tab-focus token refresh can re-fire SIGNED_IN with a new object.
-          if (event === 'SIGNED_IN' && prev?.id && prev.id === next?.id) return prev
+          if (prev?.id && prev.id === next?.id) return prev
           return next
         })
         setLoading(false)
@@ -185,7 +186,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     })
 
-    return () => subscription.unsubscribe()
+    const restoreSession = () => {
+      void supabase.auth.getSession().then(({ data: { session } }) => {
+        if (!session?.user) return
+        setUser((prev) => (prev?.id === session.user.id ? prev : session.user))
+      })
+    }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') restoreSession()
+    }
+    window.addEventListener('pageshow', restoreSession)
+    document.addEventListener('visibilitychange', onVisible)
+
+    return () => {
+      subscription.unsubscribe()
+      window.removeEventListener('pageshow', restoreSession)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [])
 
   useEffect(() => {
@@ -196,6 +213,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       supabase.rpc('touch_last_active').then(() => undefined, () => undefined)
     }
     beat()
+    void keepPushAlive(user.id).then(() => replayMissedInboxPush()).catch(() => undefined)
     const interval = window.setInterval(beat, 60_000)
     document.addEventListener('visibilitychange', beat)
     return () => {

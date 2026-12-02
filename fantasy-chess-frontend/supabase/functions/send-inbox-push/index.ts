@@ -32,14 +32,17 @@ serve(async (req) => {
       return caller.kind === 'service' ? json({ success: false, error: 'Missing notificationId.' }, 400) : denied(corsHeaders)
     }
 
-    const claim = () =>
-      supabase
+    if (caller.kind === 'anonymous') return denied(corsHeaders)
+
+    const claim = () => {
+      let query = supabase
         .from('notifications')
         .update({ push_dispatched: true })
         .eq('id', notificationId)
         .eq('push_dispatched', false)
-        .select('id, user_id, title, message, type, league_id, data, created_at')
-        .maybeSingle()
+      if (caller.kind === 'user') query = query.eq('user_id', caller.id)
+      return query.select('id, user_id, title, message, type, league_id, data, created_at').maybeSingle()
+    }
 
     let { data: claimed, error: claimError } = await claim()
     if (claimError) throw claimError
@@ -49,11 +52,6 @@ serve(async (req) => {
       if (claimError) throw claimError
     }
     if (!claimed) return json({ success: true, skipped: true, reason: 'already_sent_or_missing' })
-
-    const createdAt = new Date(claimed.created_at).getTime()
-    if (!Number.isFinite(createdAt) || Date.now() - createdAt > 10 * 60 * 1000) {
-      return json({ success: true, skipped: true, reason: 'stale' })
-    }
 
     configureWebPush()
     const link = typeof claimed.data?.link === 'string' && claimed.data.link.startsWith('/')

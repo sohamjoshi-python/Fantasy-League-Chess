@@ -3,12 +3,11 @@ import { useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import {
   canUseWebPush,
-  currentPushSubscription,
   disablePushNotifications,
   enablePushNotifications,
   isIos,
   isStandaloneDisplay,
-  savePushSubscription,
+  keepPushAlive,
 } from '../lib/webPush'
 
 const INSTALL_DISMISS_KEY = 'flc-pwa-install-dismissed'
@@ -39,23 +38,33 @@ export default function PwaSetup() {
   useEffect(() => {
     if (!user || !canUseWebPush()) return
     let cancelled = false
-    currentPushSubscription()
-      .then(async (subscription) => {
-        if (cancelled || !subscription || Notification.permission !== 'granted') return
-        await savePushSubscription(user.id, subscription)
-        if (!cancelled) setSubscribed(true)
-      })
-      .catch(() => undefined)
+    const sync = () => {
+      void keepPushAlive(user.id)
+        .then(() => {
+          if (!cancelled && Notification.permission === 'granted') setSubscribed(true)
+        })
+        .catch(() => undefined)
+    }
+    sync()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') sync()
+    }
+    window.addEventListener('pageshow', sync)
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       cancelled = true
+      window.removeEventListener('pageshow', sync)
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [user?.id])
 
   if (location.pathname === '/tutorial') return null
 
   const ios = typeof navigator !== 'undefined' && isIos()
+  const permission = typeof Notification !== 'undefined' ? Notification.permission : 'denied'
   const showInstall = !standalone && !installDismissed && ios
-  const showReminder = Boolean(user) && canUseWebPush() && !reminderDismissed && (!ios || standalone)
+  const showReminder = Boolean(user) && canUseWebPush() && (!ios || standalone)
+    && !(reminderDismissed && permission !== 'default')
   if (!showInstall && !showReminder) return null
 
   const dismissInstall = () => {
