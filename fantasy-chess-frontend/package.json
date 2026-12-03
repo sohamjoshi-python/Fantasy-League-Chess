@@ -58,6 +58,7 @@
     "brace-expansion@1": "^1.1.16",
     "brace-expansion@2": "^2.1.2",
     "browserslist": "^4.28.7",
+    "cross-spawn": "^7.1.0",
     "flatted": "^3.4.2",
     "follow-redirects": "^1.16.2",
     "js-yaml": "^4.3.2",
