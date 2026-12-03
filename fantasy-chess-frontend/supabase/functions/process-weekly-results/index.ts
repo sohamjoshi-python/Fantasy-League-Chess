@@ -80,6 +80,74 @@ function isFinalLeagueWeek(league: any, tuesdayDate: string): boolean {
   return addDaysToYmd(tuesdayDate, 7) > league.end_date
 }
 
+function uniqueIds(values: Array<string | null | undefined>): string[] {
+  return Array.from(new Set(values.filter((value): value is string => Boolean(value))))
+}
+
+function teamHasRoster(playerIds: unknown): boolean {
+  return Array.isArray(playerIds) && playerIds.length > 0
+}
+
+function createRosterReminderEmail(user: any, emptyLeagues: any[]) {
+  const displayName = user.username || user.email?.split('@')[0] || 'there'
+  const leagues = emptyLeagues.filter((league) => league?.id)
+  const primary = leagues[0]
+  const leagueUrl = primary?.id ? `https://fantasyleaguechess.com/league/${primary.id}` : dashboardUrl
+  const leagueNames = leagues.map((league) => league.name || 'your league')
+  const subject = leagues.length === 1
+    ? `Set your roster in ${leagueNames[0]}`
+    : 'Set your Fantasy League Chess roster'
+  const listText = leagueNames.join(', ')
+  const leagueRows = leagues.map((league) => `
+        <tr>
+          <td style="padding: 12px; border-top: 1px solid #e5e7eb;">${escapeHtml(league.name || 'League')}</td>
+          <td style="padding: 12px; border-top: 1px solid #e5e7eb; text-align: right;">
+            <a href="https://fantasyleaguechess.com/league/${escapeHtml(league.id)}" style="color: #1d4ed8; font-weight: 700; text-decoration: none;">Set roster</a>
+          </td>
+        </tr>
+      `).join('')
+
+  const textContent = [
+    `Hi ${displayName},`,
+    leagues.length === 1
+      ? `You're in ${listText}, but you don't have a roster yet. Draft or add chess players so you can score in Titled Tuesday.`
+      : `You're in ${listText}, but you don't have a roster in those leagues yet. Draft or add chess players so you can score in Titled Tuesday.`,
+    `Set your roster: ${leagueUrl}`,
+  ].join('\n\n')
+
+  const htmlContent = `
+    <!DOCTYPE html>
+    <html lang="en">
+      <body style="font-family: Arial, sans-serif; margin: 0; padding: 0; background-color: #f4f4f4; color: #333333; line-height: 1.6;">
+        <div style="max-width: 600px; margin: 20px auto; background-color: #ffffff; border-radius: 8px; box-shadow: 0 0 10px rgba(0, 0, 0, 0.1); overflow: hidden;">
+          <div style="background-color: #d97706; color: #ffffff; padding: 24px 20px; text-align: center;">
+            <img src="https://fantasyleaguechess.com/assets/fantasy-league-chess-logo-updated.png" alt="Fantasy League Chess" style="max-width: 200px; height: auto; margin-bottom: 12px;">
+            <h1 style="margin: 0; font-size: 24px; color: #ffffff;">Set Your Roster</h1>
+          </div>
+          <div style="padding: 28px 24px;">
+            <p style="margin: 0 0 18px;">Hi ${escapeHtml(displayName)},</p>
+            <p style="margin: 0 0 18px;">${leagues.length === 1
+              ? `You're in <strong>${escapeHtml(listText)}</strong>, but you don't have a roster yet.`
+              : `You're in <strong>${escapeHtml(listText)}</strong>, but you don't have a roster in those leagues yet.`}</p>
+            <p style="margin: 0 0 18px;">Draft or add chess players to your team so you can score in Titled Tuesday. Until you do, you won't earn weekly points.</p>
+            <table style="width: 100%; border-collapse: collapse; margin: 8px 0 24px;">
+              <tbody>${leagueRows}</tbody>
+            </table>
+            <p style="margin: 30px 0; text-align: center;">
+              <a href="${leagueUrl}" style="display: inline-block; background-color: #4CAF50; color: #ffffff; padding: 12px 24px; border-radius: 5px; text-decoration: none; font-weight: bold;">Set your roster</a>
+            </p>
+          </div>
+          <div style="text-align: center; font-size: 12px; color: #777777; padding: 0 24px 24px;">
+            <p style="margin: 0;">&copy; ${new Date().getFullYear()} Fantasy League Chess. All rights reserved.</p>
+          </div>
+        </div>
+      </body>
+    </html>
+  `
+
+  return { subject, htmlContent, textContent, leagueUrl }
+}
+
 function createWeeklyResultsEmail(
   user: any,
   lineups: any[],
@@ -87,11 +155,19 @@ function createWeeklyResultsEmail(
   tradesByLeagueId: Map<string, any[]>,
   tuesdayDate: string,
   finalLeaderboardsByLeagueId: Map<string, any[]>,
+  memberLeagueIds: string[] = [],
 ) {
   const displayName = user.username || user.email?.split('@')[0] || 'there'
   const resultDate = formatMonthDay(tuesdayDate)
-  const finalLineups = lineups.filter((lineup) => finalLeaderboardsByLeagueId.has(lineup.league_id))
-  const weeklyLineups = lineups.filter((lineup) => !finalLeaderboardsByLeagueId.has(lineup.league_id))
+  const scoredLeagueIds = new Set(lineups.map((lineup) => lineup.league_id))
+  const paddedLineups = [
+    ...lineups,
+    ...memberLeagueIds
+      .filter((leagueId) => leagueId && !scoredLeagueIds.has(leagueId))
+      .map((leagueId) => ({ league_id: leagueId, total_points: 0 })),
+  ]
+  const finalLineups = paddedLineups.filter((lineup) => finalLeaderboardsByLeagueId.has(lineup.league_id))
+  const weeklyLineups = paddedLineups.filter((lineup) => !finalLeaderboardsByLeagueId.has(lineup.league_id))
   const hasFinalLeagues = finalLineups.length > 0
   const totalPoints = weeklyLineups.reduce((sum, lineup) => sum + Number(lineup.total_points || 0), 0)
   const leagueRows = weeklyLineups
@@ -139,7 +215,7 @@ function createWeeklyResultsEmail(
     })
     .join('')
 
-  const userTrades = lineups.flatMap((lineup) => tradesByLeagueId.get(lineup.league_id) || [])
+  const userTrades = paddedLineups.flatMap((lineup) => tradesByLeagueId.get(lineup.league_id) || [])
   const tradeRows = userTrades.length
     ? userTrades
         .map((trade) => `
@@ -284,30 +360,74 @@ serve(async (req) => {
       if (lineupsError) {
         console.error('Error fetching lineups with results:', lineupsError)
         throw lineupsError
-      } else if (lineupsWithResults?.length) {
-        const userIds = Array.from(new Set(lineupsWithResults.map((lineup) => lineup.user_id).filter(Boolean))) as string[]
-        const leagueIds = Array.from(new Set(lineupsWithResults.map((lineup) => lineup.league_id).filter(Boolean))) as string[]
-        const { data: usersWithResults, error: usersError } = await supabase
-          .from('users')
-          .select('id, email, username')
-          .in('id', userIds)
+      }
+
+      const { data: inSeasonLeagues, error: inSeasonError } = await supabase
+        .from('leagues')
+        .select('id, name, start_date, end_date, member_ids')
+        .lte('start_date', tuesdayDate)
+        .gte('end_date', tuesdayDate)
+
+      if (inSeasonError) {
+        console.error('Error fetching in-season leagues:', inSeasonError)
+        throw inSeasonError
+      }
+
+      const lineupLeagueIds = uniqueIds((lineupsWithResults || []).map((lineup) => lineup.league_id))
+      const leagueIds = uniqueIds([
+        ...lineupLeagueIds,
+        ...(inSeasonLeagues || []).map((league) => league.id),
+      ])
+
+      if (leagueIds.length) {
+        const { data: extraLeagues, error: extraLeaguesError } = lineupLeagueIds.some(
+          (leagueId) => !(inSeasonLeagues || []).some((league) => league.id === leagueId),
+        )
+          ? await supabase
+            .from('leagues')
+            .select('id, name, start_date, end_date, member_ids')
+            .in('id', lineupLeagueIds)
+          : { data: [], error: null }
+
+        if (extraLeaguesError) {
+          console.error('Error fetching scored leagues:', extraLeaguesError)
+          throw extraLeaguesError
+        }
+
+        const leaguesById = new Map<string, any>()
+        for (const league of [...(inSeasonLeagues || []), ...(extraLeagues || [])]) {
+          leaguesById.set(league.id, league)
+        }
+        const leagues = leagueIds.map((leagueId) => leaguesById.get(leagueId)).filter(Boolean)
+        const memberIds = uniqueIds(leagues.flatMap((league) => league.member_ids || []))
+
+        const [{ data: memberUsers, error: usersError }, { data: teams, error: teamsError }, { data: trades }] = await Promise.all([
+          memberIds.length
+            ? supabase.from('users').select('id, email, username').in('id', memberIds)
+            : Promise.resolve({ data: [] as any[], error: null }),
+          supabase
+            .from('teams')
+            .select('user_id, league_id, player_ids')
+            .in('league_id', leagueIds)
+            .not('user_id', 'is', null),
+          supabase
+            .from('trades')
+            .select('league_id, seller_id, buyer_id, player_id, price, accepted_at')
+            .eq('status', 'accepted')
+            .gte('accepted_at', `${lineupWeekStart}T00:00:00Z`)
+            .in('league_id', leagueIds),
+        ])
 
         if (usersError) {
-          console.error('Error fetching users with results:', usersError)
+          console.error('Error fetching league members:', usersError)
           throw usersError
-        } else {
-          const [{ data: leagues }, { data: trades }] = await Promise.all([
-            supabase
-              .from('leagues')
-              .select('id, name, end_date')
-              .in('id', leagueIds),
-            supabase
-              .from('trades')
-              .select('league_id, seller_id, buyer_id, player_id, price, accepted_at')
-              .eq('status', 'accepted')
-              .gte('accepted_at', `${lineupWeekStart}T00:00:00Z`)
-              .in('league_id', leagueIds),
-          ])
+        }
+        if (teamsError) {
+          console.error('Error fetching teams:', teamsError)
+          throw teamsError
+        }
+
+        if (memberUsers?.length) {
           const tradeUserIds = Array.from(new Set((trades || []).flatMap((trade) => [trade.seller_id, trade.buyer_id]).filter(Boolean)))
           const tradePlayerIds = Array.from(new Set((trades || []).map((trade) => trade.player_id).filter(Boolean)))
           const [{ data: tradeUsers }, { data: tradePlayers }] = await Promise.all([
@@ -403,46 +523,80 @@ serve(async (req) => {
             tradesByLeagueId.set(trade.league_id, existing)
           }
 
-          const emailRecipients = testEmail
-            ? (usersWithResults || []).filter((user) => user.email?.toLowerCase() === testEmail)
-            : (usersWithResults || [])
+          const scoredLineups = lineupsWithResults || []
+          const rosterByUserLeague = new Set(
+            (teams || [])
+              .filter((team) => team.user_id && team.league_id && teamHasRoster(team.player_ids))
+              .map((team) => `${team.user_id}:${team.league_id}`),
+          )
+          const userById = new Map((memberUsers || []).map((user: any) => [user.id, user]))
+          const resultsByUser = new Map<string, { user: any; leagueIds: string[] }>()
+          const remindersByUser = new Map<string, { user: any; leagues: any[] }>()
 
-          const alreadySentUserIds = new Set<string>()
-          const alreadySentAddresses = new Set<string>()
-          if (!testEmail && emailRecipients.length) {
+          for (const league of leagues) {
+            for (const memberId of league.member_ids || []) {
+              const user = userById.get(memberId)
+              if (!user?.email) continue
+              if (testEmail && user.email.toLowerCase() !== testEmail) continue
+              if (rosterByUserLeague.has(`${memberId}:${league.id}`)) {
+                const existing = resultsByUser.get(memberId) || { user, leagueIds: [] }
+                existing.leagueIds.push(league.id)
+                resultsByUser.set(memberId, existing)
+              } else {
+                const existing = remindersByUser.get(memberId) || { user, leagues: [] }
+                existing.leagues.push(league)
+                remindersByUser.set(memberId, existing)
+              }
+            }
+          }
+
+          const alreadySentResultsUserIds = new Set<string>()
+          const alreadySentResultsAddresses = new Set<string>()
+          const alreadySentRosterUserIds = new Set<string>()
+          const alreadySentRosterAddresses = new Set<string>()
+          if (!testEmail && (resultsByUser.size || remindersByUser.size)) {
             const { data: previousEmails, error: previousEmailsError } = await supabase
               .from('emails')
-              .select('user_id, to_email')
+              .select('user_id, to_email, metadata')
               .in('status', ['sent', 'skipped'])
-              .eq('metadata->>source', 'process_weekly_results')
+              .in('metadata->>source', ['process_weekly_results', 'process_weekly_results_roster'])
               .eq('metadata->>weekDate', tuesdayDate)
 
             if (previousEmailsError) {
               console.error('Error checking previously sent weekly results emails:', previousEmailsError)
             } else {
               for (const email of previousEmails || []) {
-                if (email.user_id) alreadySentUserIds.add(email.user_id)
-                if (typeof email.to_email === 'string' && email.to_email.trim()) {
-                  alreadySentAddresses.add(email.to_email.trim().toLowerCase())
+                const source = email.metadata?.source
+                const address = typeof email.to_email === 'string' ? email.to_email.trim().toLowerCase() : ''
+                if (source === 'process_weekly_results_roster') {
+                  if (email.user_id) alreadySentRosterUserIds.add(email.user_id)
+                  if (address) alreadySentRosterAddresses.add(address)
+                } else {
+                  if (email.user_id) alreadySentResultsUserIds.add(email.user_id)
+                  if (address) alreadySentResultsAddresses.add(address)
                 }
               }
             }
           }
 
-          const pendingRecipients = emailRecipients.filter((user) => {
+          const pendingResults = [...resultsByUser.values()].filter(({ user }) => {
             if (testEmail) return true
             const address = typeof user.email === 'string' ? user.email.trim().toLowerCase() : ''
-            return !alreadySentUserIds.has(user.id) && !alreadySentAddresses.has(address)
+            return !alreadySentResultsUserIds.has(user.id) && !alreadySentResultsAddresses.has(address)
+          })
+          const pendingReminders = [...remindersByUser.values()].filter(({ user }) => {
+            if (testEmail) return true
+            const address = typeof user.email === 'string' ? user.email.trim().toLowerCase() : ''
+            return !alreadySentRosterUserIds.has(user.id) && !alreadySentRosterAddresses.has(address)
           })
 
           console.log(
-            `Sending weekly results emails to ${pendingRecipients.length} users${testEmail ? ` (test_email=${testEmail})` : ''}`
-            + `${alreadySentUserIds.size ? `; skipping ${alreadySentUserIds.size} already sent` : ''}`,
+            `Sending weekly results emails to ${pendingResults.length} rostered users and ${pendingReminders.length} empty-roster reminders${testEmail ? ` (test_email=${testEmail})` : ''}`,
           )
 
-          for (const user of pendingRecipients) {
+          for (const { user, leagueIds: rosteredLeagueIds } of pendingResults) {
             if (!user.email) continue
-            const userLineups = lineupsWithResults.filter((lineup) => lineup.user_id === user.id)
+            const userLineups = scoredLineups.filter((lineup) => lineup.user_id === user.id)
             const { subject, htmlContent, textContent } = createWeeklyResultsEmail(
               user,
               userLineups,
@@ -450,6 +604,7 @@ serve(async (req) => {
               tradesByLeagueId,
               tuesdayDate,
               finalLeaderboardsByLeagueId,
+              rosteredLeagueIds,
             )
             try {
               await supabase.functions.invoke('send-resend-email', {
@@ -479,6 +634,44 @@ serve(async (req) => {
               console.log(`Weekly results email sent to ${user.email}`)
             } catch (emailError) {
               console.error(`Error sending email to ${user.email}:`, emailError)
+            }
+          }
+
+          for (const { user, leagues: emptyLeagues } of pendingReminders) {
+            if (!user.email) continue
+            const { subject, htmlContent, textContent, leagueUrl } = createRosterReminderEmail(user, emptyLeagues)
+            const primaryLeague = emptyLeagues[0]
+            try {
+              await supabase.functions.invoke('send-resend-email', {
+                body: {
+                  to: user.email,
+                  subject,
+                  htmlContent,
+                  textContent,
+                  emailType: 'custom',
+                  delivery: 'activity',
+                  userEmail: user.email,
+                  userId: user.id,
+                  leagueId: primaryLeague?.id,
+                  notification: {
+                    title: 'Set your roster',
+                    message: subject,
+                    type: 'general',
+                    link: primaryLeague?.id ? `/league/${primaryLeague.id}` : '/dashboard',
+                  },
+                  metadata: {
+                    source: 'process_weekly_results_roster',
+                    weekDate: tuesdayDate,
+                    lineupWeekStart,
+                    leagueIds: emptyLeagues.map((league) => league.id),
+                    leagueUrl,
+                  },
+                },
+              })
+              emailsSent += 1
+              console.log(`Roster reminder email sent to ${user.email}`)
+            } catch (emailError) {
+              console.error(`Error sending roster reminder to ${user.email}:`, emailError)
             }
           }
         }

@@ -32,7 +32,7 @@ function HowToPlayCore({ variant, loading }: { variant: HelpVariant; loading: bo
           </li>
           <li className="flex gap-3">
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-royalBlue text-sm font-bold text-white">2</span>
-            <p className="text-neutral-800"><span className="font-semibold text-neutral-900">Draft 10 real chess players.</span> Everyone gets 50 coins for the draft.</p>
+            <p className="text-neutral-800"><span className="font-semibold text-neutral-900">Draft 10 real chess players.</span> Everyone gets 100 coins for the draft.</p>
           </li>
           <li className="flex gap-3">
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-royalBlue text-sm font-bold text-white">3</span>
@@ -49,7 +49,7 @@ function HowToPlayCore({ variant, loading }: { variant: HelpVariant; loading: bo
         </ol>
 
         <p className="mt-4 text-sm text-neutral-600 text-center">
-          Gems stay on your account. Coins stay inside the league: 50 at the draft, then 50 every week to trade.
+          Gems stay on your account. Coins stay inside the league: 100 at the draft, then 50 every week to trade.
         </p>
 
         <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
@@ -148,7 +148,7 @@ const Help: React.FC<HelpProps> = ({ variant }) => {
             </div>
             <div>
               <h3 className="font-semibold mb-2 text-neutral-900">Coins (🪙) — inside a league</h3>
-              <p className="text-sm mb-2 text-neutral-700">Everyone starts the draft with 50 coins. You also get <strong>50 coins</strong> each week to buy, sell, and trade players.</p>
+              <p className="text-sm mb-2 text-neutral-700">Everyone starts the draft with 100 coins. You also get <strong>50 coins</strong> each week to buy, sell, and trade players.</p>
               <p className="text-sm mb-2 text-neutral-700">End-of-league gem bonuses:</p>
               <ul className="text-sm mt-2 space-y-1 text-neutral-700">
                 <li>• <strong>1st Place:</strong> 50 bonus gems</li>
@@ -458,7 +458,7 @@ const Help: React.FC<HelpProps> = ({ variant }) => {
                       <h5 className="font-semibold text-green-900">COINS — in-league currency</h5>
                     </div>
                     <ul className="text-sm text-green-800 space-y-1">
-                      <li>• 50 coins at the start of the draft</li>
+                      <li>• 100 coins at the start of the draft</li>
                       <li>• 50 more coins every week to buy, sell, and trade</li>
                       <li>• Leftover draft coins stay available in the regular marketplace</li>
                     </ul>
@@ -638,7 +638,7 @@ const Help: React.FC<HelpProps> = ({ variant }) => {
           <div className="space-y-4">
             <div>
               <h3 className="font-semibold text-neutral-900">How do I get gems and coins?</h3>
-              <p className="text-neutral-700">New users start with 1000 gems for buy-ins, avatars, and prizes. Inside a league you get 50 coins at draft, then 50 coins every week to trade.</p>
+              <p className="text-neutral-700">New users start with 1000 gems for buy-ins, avatars, and prizes. Inside a league you get 100 coins at draft, then 50 coins every week to trade.</p>
             </div>
             <div>
               <h3 className="font-semibold text-neutral-900">What happens if I don't set a lineup?</h3>

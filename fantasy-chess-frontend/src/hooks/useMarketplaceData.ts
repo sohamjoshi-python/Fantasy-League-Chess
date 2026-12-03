@@ -139,7 +139,7 @@ export function useMarketplaceData(leagueId: string, userId: string | undefined,
 
   /**
    * A member whose league setup never finished has no team or coin row, which reads as
-   * zero coins and an empty draft. Create the missing rows (50 coins, empty team) once.
+   * zero coins and an empty draft. Create the missing rows (100 coins, empty team) once.
    */
   const ensureMemberLeagueData = useCallback(async (leagueId: string, userId: string): Promise<boolean> => {
     const { data: league, error: leagueError } = await supabase

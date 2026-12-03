@@ -34,8 +34,8 @@ const HINT: Record<StepId, string> = {
   welcome: 'Home is empty until you join.',
   'league-selection': 'This practice league costs nothing.',
   'league-overview': 'Standings, lineup, and the draft live here.',
-  'marketplace-start': 'You start with 50 coins.',
-  'team-building': 'Magnus took all 50. One more for this example.',
+  'marketplace-start': 'You start with 100 coins.',
+  'team-building': 'Magnus cost 50. One more for this example.',
   'marketplace-complete': 'Nobody scores until they are in the lineup.',
   'lineup-selection': 'Tap who plays, then save.',
   leaderboard: 'Your league is on this page. Everyone else is under Leaderboard.',
@@ -220,8 +220,8 @@ const Screen = ({
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <p className="text-sm font-semibold text-neutral-700">Your turn · 1 of 20</p>
-          <span className={`text-sm font-bold rounded-full px-3 py-1 ${second ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}`}>
-            {second ? '0 coins' : '50 coins'}
+          <span className="text-sm font-bold rounded-full px-3 py-1 bg-amber-100 text-amber-800">
+            {second ? '50 coins' : '100 coins'}
           </span>
         </div>
         {second ? (
@@ -243,7 +243,7 @@ const Screen = ({
           action={second ? 'buy' : 'locked'}
           onBuy={onAdvance}
         />
-        {second && <p className="text-xs text-orange-700">At 0 coins you leave the rest of the draft.</p>}
+        {second && <p className="text-xs text-orange-700">You still have 50 coins for cheaper players.</p>}
       </div>
     );
   }

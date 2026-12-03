@@ -116,7 +116,7 @@ const ComprehensiveTutorial: React.FC = () => {
     {
       id: 'marketplace-start',
       title: 'Draft with coins',
-      description: 'Everyone gets 50 coins. Magnus costs 50.',
+      description: 'Everyone gets 100 coins. Magnus costs 50.',
       action: 'Click Buy Player on Magnus',
       target: 'buy-magnus',
       page: 'league'
@@ -124,7 +124,7 @@ const ComprehensiveTutorial: React.FC = () => {
     {
       id: 'team-building',
       title: 'Keep drafting',
-      description: 'That spent your 50 coins. Add one more player to finish this example.',
+      description: 'That spent 50 of your 100 coins. Add one more player to finish this example.',
       action: 'Click Buy Player on Ding',
       target: 'buy-ding',
       page: 'league'
@@ -444,7 +444,7 @@ const ComprehensiveTutorial: React.FC = () => {
             </div>
 
             <div className="bg-yellow-50 p-3 rounded-lg mb-6 border border-yellow-200 text-sm text-yellow-800">
-              50 coins for the draft. Gems buy leagues, avatars, and prizes.
+              100 coins for the draft. Gems buy leagues, avatars, and prizes.
             </div>
 
             {/* Available Players */}

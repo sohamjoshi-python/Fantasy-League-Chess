@@ -485,7 +485,7 @@ export async function createBot(leagueId: string, botName: string): Promise<{ su
     .insert({
       bot_id: data.id, // Use bot's ID as bot_id
       league_id: leagueId,
-      coin_balance: 50, // Start with 50 coins
+      coin_balance: 100, // Start with 100 coins
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
     });

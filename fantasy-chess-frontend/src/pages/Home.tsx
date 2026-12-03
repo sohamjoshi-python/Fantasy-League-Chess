@@ -117,7 +117,7 @@ const Home: React.FC = () => {
               <h3 className="text-xl font-semibold mb-3 text-neutral-900">Coins (in a league)</h3>
               <p className="mb-4 text-neutral-700">Every week, league members receive <strong>50 coins</strong> to buy, sell, and trade players.</p>
               <ul className="space-y-2 text-neutral-700">
-                <li>• 50 coins at the start of the draft</li>
+                <li>• 100 coins at the start of the draft</li>
                 <li>• Buy and sell players in the marketplace</li>
                 <li>• Leftover draft coins carry into weekly trading</li>
               </ul>
