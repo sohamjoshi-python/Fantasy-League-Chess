@@ -16,8 +16,9 @@ export function readView<T>(key: string): T | null {
   }
 }
 
-export function writeView<T>(key: string, value: T) {
+export function writeView<T>(key: string, value: T, options?: { persist?: boolean }) {
   memory.set(key, value)
+  if (options?.persist === false) return
   try {
     localStorage.setItem(`flc:${key}`, JSON.stringify(value))
   } catch {

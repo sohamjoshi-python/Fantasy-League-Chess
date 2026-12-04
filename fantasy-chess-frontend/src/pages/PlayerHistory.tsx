@@ -7,6 +7,15 @@ import { formatCalendarDate } from '../lib/leagueStatus'
 import { ordinal } from '../lib/weeklyRecap'
 import { PlayerHistorySkeleton } from '../components/ui/LoadingSpinner'
 import { FinishPlacesChart, PointsByWeekChart } from '../components/PlayerTrendCharts'
+import { keepIfSame } from '../lib/keepIfSame'
+import { readView, writeView } from '../lib/viewCache'
+
+type PlayerHistoryCache = {
+  player: ChessPlayer
+  weeklyPerformances: WeeklyPerformance[]
+  recentGames: GameResult[]
+  finishes: TitledTuesdayFinish[]
+}
 
 interface TitledTuesdayFinish {
   slug: string
@@ -159,12 +168,14 @@ function buildWeeklyPerformances(games: GameResult[], playerName: string): Weekl
 const PlayerHistory: React.FC = () => {
   const { playerName } = useParams<{ playerName: string }>()
   const navigate = useNavigate()
-  const [player, setPlayer] = useState<ChessPlayer | null>(null)
-  const [weeklyPerformances, setWeeklyPerformances] = useState<WeeklyPerformance[]>([])
-  const [recentGames, setRecentGames] = useState<GameResult[]>([])
-  const [finishes, setFinishes] = useState<TitledTuesdayFinish[]>([])
+  const historyKey = playerName ? `player:${playerName}` : null
+  const cachedHistory = historyKey ? readView<PlayerHistoryCache>(historyKey) : null
+  const [player, setPlayer] = useState<ChessPlayer | null>(cachedHistory?.player ?? null)
+  const [weeklyPerformances, setWeeklyPerformances] = useState<WeeklyPerformance[]>(cachedHistory?.weeklyPerformances ?? [])
+  const [recentGames, setRecentGames] = useState<GameResult[]>(cachedHistory?.recentGames ?? [])
+  const [finishes, setFinishes] = useState<TitledTuesdayFinish[]>(cachedHistory?.finishes ?? [])
   const [showAllFinishes, setShowAllFinishes] = useState(false)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!cachedHistory)
   const [activeTab, setActiveTab] = useState<'overview' | 'finishes' | 'games'>('overview')
 
   useEffect(() => {
@@ -175,7 +186,7 @@ const PlayerHistory: React.FC = () => {
 
   const loadPlayerData = async () => {
     try {
-      setLoading(true)
+      if (!cachedHistory) setLoading(true)
       let playerData: ChessPlayer | null = null
 
       if (playerName && PLAYER_ID_PATTERN.test(playerName)) {
@@ -247,11 +258,11 @@ const PlayerHistory: React.FC = () => {
           .limit(2000),
       ])
 
+      let nextFinishes: TitledTuesdayFinish[] = []
       if (finishError) {
         console.error('Error loading Titled Tuesday finishes:', finishError)
-        setFinishes([])
       } else {
-        const rows = (finishData || []).map((row: any) => {
+        nextFinishes = (finishData || []).map((row: any) => {
           const event = Array.isArray(row.titled_tuesday_events) ? row.titled_tuesday_events[0] : row.titled_tuesday_events
           return {
             slug: row.event_slug,
@@ -267,18 +278,24 @@ const PlayerHistory: React.FC = () => {
             losses: row.losses || 0,
           } as TitledTuesdayFinish
         })
-        rows.sort((a, b) => finishSortKey(b).localeCompare(finishSortKey(a)))
-        setFinishes(rows)
+        nextFinishes.sort((a, b) => finishSortKey(b).localeCompare(finishSortKey(a)))
       }
+      setFinishes(keepIfSame(nextFinishes))
 
+      const games = gamesError ? [] : (gamesData || []) as GameResult[]
       if (gamesError) {
         console.error('Error loading games:', gamesError)
-        setRecentGames([])
-        setWeeklyPerformances([])
-      } else {
-        const games = (gamesData || []) as GameResult[]
-        setRecentGames(games)
-        setWeeklyPerformances(buildWeeklyPerformances(games, playerData.name))
+      }
+      const weekly = gamesError ? [] : buildWeeklyPerformances(games, playerData.name)
+      setRecentGames(keepIfSame(games))
+      setWeeklyPerformances(keepIfSame(weekly))
+      if (historyKey) {
+        writeView<PlayerHistoryCache>(historyKey, {
+          player: playerData,
+          weeklyPerformances: weekly,
+          recentGames: games.slice(0, 80),
+          finishes: nextFinishes,
+        }, { persist: false })
       }
     } catch (error) {
       console.error('Error loading player data:', error)

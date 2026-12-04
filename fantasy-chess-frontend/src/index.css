@@ -233,6 +233,10 @@ dialog::backdrop {
   padding-bottom: var(--safe-bottom);
 }
 
+.app-dialog--inbox {
+  block-size: min(36rem, calc(100dvh - var(--safe-top) - 1rem));
+}
+
 @media (min-width: 640px) {
   .app-dialog--sheet {
     margin: auto;
@@ -240,6 +244,10 @@ dialog::backdrop {
     inline-size: min(40rem, calc(100% - 1.5rem));
     max-inline-size: calc(100dvw - 1.5rem);
     padding-bottom: 0;
+  }
+
+  .app-dialog--inbox {
+    block-size: min(32rem, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 3rem));
   }
 }
 

@@ -5,6 +5,7 @@ import { resolveAvatarUrl } from '../lib/avatars';
 import { Trophy, Target, Clock, Calendar, Medal, Crown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { getLocalDateString, getWeekStartMonday, addDaysToYmd } from '../lib/calendarDate';
 import { LeaderboardPageSkeleton } from '../components/ui/LoadingSpinner';
+import { keepIfSame } from '../lib/keepIfSame';
 import { forgetView, forgetViewsWithPrefix, readView, writeView } from '../lib/viewCache';
 
 interface LeaderboardCache {
@@ -153,9 +154,9 @@ const Leaderboard: React.FC = () => {
       const wins = winsResult.data || [];
       const points = pointsResult.data || [];
       const recent = recentResult.data || [];
-      setWinsData(wins);
-      setPointsData(points);
-      setRecentWinners(recent);
+      setWinsData(keepIfSame(wins));
+      setPointsData(keepIfSame(points));
+      setRecentWinners(keepIfSame(recent));
       writeView<LeaderboardCache>(SHARED_LEADERBOARD_CACHE, {
         wins: wins.slice(0, TOP_LEADERBOARD_COUNT),
         points: points.slice(0, TOP_LEADERBOARD_COUNT),
@@ -179,7 +180,7 @@ const Leaderboard: React.FC = () => {
     try {
       const { data } = await supabase.rpc('get_weekly_top_performers', { week_date: weekDate });
       const rows = data || [];
-      setWeeklyPerformers(rows);
+      setWeeklyPerformers(keepIfSame(rows));
       if (weeklyKey) writeView(weeklyKey, rows.slice(0, TOP_LEADERBOARD_COUNT));
     } catch (error) {
       console.error('Error fetching weekly performers:', error);

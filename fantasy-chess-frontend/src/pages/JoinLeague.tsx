@@ -9,6 +9,10 @@ import { getLeagueEndDateFromStart, getMinLeagueStartDateString } from '../lib/c
 import { draftHasStarted, formatCalendarDate, isLeagueJoinClosed } from '../lib/leagueStatus'
 import { publicErrorMessage } from '../lib/publicError'
 import { leagueJoinUrl } from '../lib/leagueJoinLink'
+import { keepIfSame } from '../lib/keepIfSame'
+import { readView, writeView } from '../lib/viewCache'
+
+const PUBLIC_LEAGUES_CACHE = 'public-leagues'
 
 function getSupabaseErrorMessage(error: unknown, fallback = 'Failed to create league'): string {
   return publicErrorMessage(error, fallback)
@@ -18,8 +22,9 @@ const JoinLeague: React.FC = () => {
   const { user } = useAuth()
   const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState<'create' | 'public' | 'code'>('public')
-  const [publicLeagues, setPublicLeagues] = useState<League[]>([])
-  const [publicLeaguesLoading, setPublicLeaguesLoading] = useState(false)
+  const cachedPublic = readView<League[]>(PUBLIC_LEAGUES_CACHE)
+  const [publicLeagues, setPublicLeagues] = useState<League[]>(cachedPublic ?? [])
+  const [publicLeaguesLoading, setPublicLeaguesLoading] = useState(!cachedPublic)
   const [joinCode, setJoinCode] = useState('')
   const [copiedLeagueId, setCopiedLeagueId] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -40,7 +45,7 @@ const JoinLeague: React.FC = () => {
   }, [activeTab])
 
   const loadPublicLeagues = async () => {
-    setPublicLeaguesLoading(true)
+    if (!cachedPublic?.length) setPublicLeaguesLoading(true)
     try {
       const { data: leagues, error } = await supabase.rpc('list_joinable_public_leagues')
       if (error) {
@@ -48,7 +53,9 @@ const JoinLeague: React.FC = () => {
         return
       }
       if (leagues) {
-        setPublicLeagues((leagues as League[]).filter((l) => !draftHasStarted(l) && !isLeagueJoinClosed(l)))
+        const open = (leagues as League[]).filter((l) => !draftHasStarted(l) && !isLeagueJoinClosed(l))
+        setPublicLeagues(keepIfSame(open))
+        writeView(PUBLIC_LEAGUES_CACHE, open)
       }
     } catch (error) {
       console.error('Error loading public leagues:', error)
@@ -495,7 +502,7 @@ const JoinLeague: React.FC = () => {
             <h2 className="text-xl lg:text-2xl font-bold text-neutral-900">Public Leagues</h2>
             <p className="text-sm text-neutral-600 mt-1">Only leagues whose draft has not started.</p>
           </div>
-          {publicLeaguesLoading ? (
+          {publicLeaguesLoading && publicLeagues.length === 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-6" aria-busy="true" aria-label="Loading public leagues">
               {Array.from({ length: 3 }).map((_, i) => (
                 <div key={i} className="h-48 animate-pulse rounded-lg border-2 border-royalBlue bg-neutral-100" />

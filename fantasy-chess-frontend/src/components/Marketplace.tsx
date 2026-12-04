@@ -14,6 +14,8 @@ import { TradeNotificationWithDetails } from '../types';
 import PlayerDetailModal from './PlayerDetailModal';
 import { addDaysToYmd, getOpenLineupMonday, getWeekStartMonday, leagueSeasonHasEndedLocal } from '../lib/calendarDate';
 import { publicErrorMessage } from '../lib/publicError';
+import { keepIfSame } from '../lib/keepIfSame';
+import { readView, writeView } from '../lib/viewCache';
 
 interface MarketplaceProps {
   leagueId: string;
@@ -107,16 +109,25 @@ interface League {
   end_date: string;
 }
 
+type MarketplaceCache = {
+  league: League | null
+  allPlayers: ChessPlayer[]
+  ownedPlayers: ChessPlayer[]
+  userCoinBalance: number
+}
+
 export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps) {
   const { user } = useAuth();
-  const [league, setLeague] = useState<League | null>(null);
+  const marketKey = user ? `${user.id}:market:${leagueId}` : null
+  const cachedMarket = marketKey ? readView<MarketplaceCache>(marketKey) : null
+  const [league, setLeague] = useState<League | null>(cachedMarket?.league ?? null);
   const [activeTab, setActiveTab] = useState<'marketplace' | 'owned' | 'transactions' | 'trading'>('marketplace');
-  const [allPlayers, setAllPlayers] = useState<ChessPlayer[]>([]);
-  const [ownedPlayers, setOwnedPlayers] = useState<ChessPlayer[]>([]);
+  const [allPlayers, setAllPlayers] = useState<ChessPlayer[]>(cachedMarket?.allPlayers ?? []);
+  const [ownedPlayers, setOwnedPlayers] = useState<ChessPlayer[]>(cachedMarket?.ownedPlayers ?? []);
   const [transactions, setTransactions] = useState<CoinTransaction[]>([]);
-  const [userCoinBalance, setUserCoinBalance] = useState<number>(0);
-  const [coinsReady, setCoinsReady] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [userCoinBalance, setUserCoinBalance] = useState<number>(cachedMarket?.userCoinBalance ?? 0);
+  const [coinsReady, setCoinsReady] = useState(Boolean(cachedMarket));
+  const [loading, setLoading] = useState(!cachedMarket);
   const [error, setError] = useState<string | null>(null);
   const [buyingPlayer, setBuyingPlayer] = useState<{ player: ChessPlayer; price: number } | null>(null);
   const [sellingToMarketplace, setSellingToMarketplace] = useState<{ player: ChessPlayer; price: number } | null>(null);
@@ -288,7 +299,7 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
 
   const loadData = async () => {
     try {
-      setLoading(true);
+      if (!cachedMarket && !league) setLoading(true);
 
       
       // Load league data first
@@ -303,7 +314,7 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
         throw leagueError;
       }
       
-      setLeague(leagueData);
+      setLeague(keepIfSame<League | null>(leagueData));
 
       
       // Load chess players with pagination - optimized for initial load
@@ -327,7 +338,7 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
         page++;
       }
 
-      setAllPlayers(allPlayersData);
+      setAllPlayers(keepIfSame(allPlayersData));
       
       // Get user's team to determine owned players
       const { data: userTeam, error: teamError } = await supabase
@@ -360,8 +371,16 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
         userPlayerIds.includes(p.id)
       );
       
-      setOwnedPlayers(filteredOwnedPlayers);
-      
+      setOwnedPlayers(keepIfSame(filteredOwnedPlayers));
+      if (user) {
+        writeView<MarketplaceCache>(`${user.id}:market:${leagueId}`, {
+          league: leagueData,
+          allPlayers: allPlayersData,
+          ownedPlayers: filteredOwnedPlayers,
+          userCoinBalance,
+        }, { persist: false })
+      }
+
       await loadTransactions();
       await loadUserCoinBalance();
       await loadPlayerTradeStatus();
@@ -459,7 +478,6 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
     if (!sellingToMarketplace) return;
     if (blockEndedLeagueAction()) return;
 
-    setLoading(true);
     setError(null);
     try {
       const { error: sellError } = await supabase.rpc('sell_league_player', {

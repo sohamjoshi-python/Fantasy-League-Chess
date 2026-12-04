@@ -6,6 +6,7 @@ import { Notification } from '../types';
 import { useNavigate } from 'react-router-dom';
 import { Bell, Check, Trash2, Calendar, Trophy, Users, Play, Award, UserX, UserPlus, Repeat } from 'lucide-react';
 import AppDialog, { DialogClose } from './ui/AppDialog';
+import { keepIfSame } from '../lib/keepIfSame';
 import { inboxCacheKey, prefetchInbox, readView, writeInbox, type InboxCache } from '../lib/viewCache';
 
 interface InboxProps {
@@ -18,21 +19,34 @@ const Inbox: React.FC<InboxProps> = ({ isOpen, onClose }) => {
   const navigate = useNavigate();
   const cachedInbox = user ? readView<InboxCache>(inboxCacheKey(user.id)) : null;
   const [notifications, setNotifications] = useState<Notification[]>(cachedInbox?.notifications ?? []);
-  const [loading, setLoading] = useState(!cachedInbox);
+  const [loading, setLoading] = useState(false);
   const [unreadCount, setUnreadCount] = useState(cachedInbox?.unreadCount ?? 0);
 
   const persistInbox = (nextNotes: Notification[], nextUnread: number) => {
-    setNotifications(nextNotes);
-    setUnreadCount(nextUnread);
+    setNotifications(keepIfSame(nextNotes));
+    setUnreadCount((count) => (count === nextUnread ? count : nextUnread));
     if (user) writeInbox(user.id, { notifications: nextNotes, unreadCount: nextUnread });
   };
 
   useEffect(() => {
-    if (!isOpen || !user) return;
+    if (!user) {
+      setNotifications([]);
+      setUnreadCount(0);
+      return;
+    }
     const cached = readView<InboxCache>(inboxCacheKey(user.id));
     if (cached) {
-      setNotifications(cached.notifications);
-      setUnreadCount(cached.unreadCount);
+      setNotifications(keepIfSame(cached.notifications));
+      setUnreadCount((count) => (count === cached.unreadCount ? count : cached.unreadCount));
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!isOpen || !user) return;
+    const cached = readView<InboxCache>(inboxCacheKey(user.id));
+    if (cached?.notifications.length) {
+      setNotifications(keepIfSame(cached.notifications));
+      setUnreadCount((count) => (count === cached.unreadCount ? count : cached.unreadCount));
       setLoading(false);
     } else if (notifications.length === 0) {
       setLoading(true);
@@ -43,8 +57,8 @@ const Inbox: React.FC<InboxProps> = ({ isOpen, onClose }) => {
         if (!cancelled) setLoading(false);
         return;
       }
-      setNotifications(fresh.notifications);
-      setUnreadCount(fresh.unreadCount);
+      setNotifications(keepIfSame(fresh.notifications));
+      setUnreadCount((count) => (count === fresh.unreadCount ? count : fresh.unreadCount));
       setLoading(false);
     });
     return () => {
@@ -133,9 +147,9 @@ const Inbox: React.FC<InboxProps> = ({ isOpen, onClose }) => {
   };
 
   return (
-    <AppDialog open={isOpen} onClose={onClose} labelledBy="inbox-title" sheet>
+    <AppDialog open={isOpen} onClose={onClose} labelledBy="inbox-title" sheet className="app-dialog--inbox">
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-gray-200">
+        <div className="flex shrink-0 items-center justify-between p-6 border-b border-gray-200">
           <div className="flex items-center space-x-3">
             <Bell className="w-6 h-6 text-royalBlue" aria-hidden="true" />
             <h1 id="inbox-title" className="text-xl font-bold text-gray-900 tracking-tight">Inbox</h1>
@@ -163,11 +177,11 @@ const Inbox: React.FC<InboxProps> = ({ isOpen, onClose }) => {
         {/* Content */}
         <div className="flex-1 min-h-0 overflow-y-auto p-6">
           {loading && notifications.length === 0 ? (
-            <div className="flex items-center justify-center h-32">
+            <div className="flex h-full min-h-[16rem] items-center justify-center">
               <div className="text-gray-500">Loading notifications...</div>
             </div>
           ) : notifications.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-32 text-gray-500">
+            <div className="flex h-full min-h-[16rem] flex-col items-center justify-center text-gray-500">
               <Bell className="w-12 h-12 mb-4 opacity-50" />
               <p>No notifications yet</p>
               <p className="text-sm">You'll see league updates here</p>

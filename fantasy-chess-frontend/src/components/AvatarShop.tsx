@@ -3,6 +3,8 @@ import { useAuth } from '../contexts/AuthContext'
 import { buyAvatar, equipAvatar, fetchAvatarsForUser, ShopAvatar } from '../lib/avatars'
 import { publicErrorMessage } from '../lib/publicError'
 import { SkeletonBlock } from './ui/LoadingSpinner'
+import { keepIfSame } from '../lib/keepIfSame'
+import { readView, writeView } from '../lib/viewCache'
 
 type AvatarShopProps = {
   onClose?: () => void
@@ -11,8 +13,10 @@ type AvatarShopProps = {
 
 const AvatarShop: React.FC<AvatarShopProps> = ({ onClose, onBalanceChange }) => {
   const { user } = useAuth()
-  const [avatars, setAvatars] = useState<ShopAvatar[]>([])
-  const [loading, setLoading] = useState(true)
+  const avatarKey = user ? `${user.id}:avatars` : null
+  const cachedAvatars = avatarKey ? readView<ShopAvatar[]>(avatarKey) : null
+  const [avatars, setAvatars] = useState<ShopAvatar[]>(cachedAvatars ?? [])
+  const [loading, setLoading] = useState(!cachedAvatars)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState('')
 
@@ -21,7 +25,8 @@ const AvatarShop: React.FC<AvatarShopProps> = ({ onClose, onBalanceChange }) => 
     setError('')
     try {
       const list = await fetchAvatarsForUser(user.id)
-      setAvatars(list)
+      setAvatars(keepIfSame(list))
+      if (avatarKey) writeView(avatarKey, list)
     } catch (e) {
       setError(publicErrorMessage(e, 'Could not load avatars'))
       setAvatars([])

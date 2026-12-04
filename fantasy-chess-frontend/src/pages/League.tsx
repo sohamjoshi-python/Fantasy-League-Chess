@@ -414,6 +414,7 @@ const LeaguePage: React.FC = () => {
   const { leagueId } = useParams<{ leagueId: string }>()
   const { user } = useAuth()
   const navigate = useNavigate();
+  const cachedLeague = user && leagueId ? readView<LeagueCache>(`${user.id}:league:${leagueId}`) : null
   const marketplaceAutoStartAttempted = useRef(false)
   const loadGeneration = useRef(0)
   const isEditingLineupRef = useRef(false)
@@ -442,21 +443,21 @@ const LeaguePage: React.FC = () => {
 
   // TODO: Refactor other fetches (team, players, standings, etc.) to use React Query
 
-  const [league, setLeague] = useState<League | null>(null)
-  const [teamPlayers, setTeamPlayers] = useState<ChessPlayer[]>([])
-  const [currentLineup, setCurrentLineup] = useState<Lineup | null>(null)
-  const [lineupPlayers, setLineupPlayers] = useState<ChessPlayer[]>([])
-  const [editableLineupWeek, setEditableLineupWeek] = useState<string>('')
-  const [standings, setStandings] = useState<any[]>([])
+  const [league, setLeague] = useState<League | null>(cachedLeague?.league ?? null)
+  const [teamPlayers, setTeamPlayers] = useState<ChessPlayer[]>(cachedLeague?.teamPlayers ?? [])
+  const [currentLineup, setCurrentLineup] = useState<Lineup | null>(cachedLeague?.currentLineup ?? null)
+  const [lineupPlayers, setLineupPlayers] = useState<ChessPlayer[]>(cachedLeague?.lineupPlayers ?? [])
+  const [editableLineupWeek, setEditableLineupWeek] = useState<string>(cachedLeague?.editableLineupWeek ?? '')
+  const [standings, setStandings] = useState<any[]>(cachedLeague?.standings ?? [])
   const [loading, setLoading] = useState(false)
-  const [initialLoading, setInitialLoading] = useState(true)
-  const [detailsLoading, setDetailsLoading] = useState(true)
+  const [initialLoading, setInitialLoading] = useState(!cachedLeague)
+  const [detailsLoading, setDetailsLoading] = useState(!cachedLeague)
   const [error, setError] = useState('')
   const [selectedPlayerForModal, setSelectedPlayerForModal] = useState<ChessPlayer | null>(null)
 
   // Lineup editing state
   const [isEditingLineup, setIsEditingLineup] = useState(false)
-  const [selectedLineupPlayers, setSelectedLineupPlayers] = useState<string[]>([])
+  const [selectedLineupPlayers, setSelectedLineupPlayers] = useState<string[]>(cachedLeague?.currentLineup?.player_ids || [])
 
   // Helper: is current user the league owner?
   const isOwner = user?.id && league && user.id === league?.creator_id;
@@ -486,7 +487,7 @@ const LeaguePage: React.FC = () => {
   const [winnerName, setWinnerName] = useState<string>('');
   const [showConfetti, setShowConfetti] = useState(false);
 
-  const [bot, setBot] = useState<Bot | null>(null)
+  const [bot, setBot] = useState<Bot | null>(cachedLeague?.bot ?? null)
   const [botLoading, setBotLoading] = useState(false)
   const [showAddBotModal, setShowAddBotModal] = useState(false)
   const [botName, setBotName] = useState('')
