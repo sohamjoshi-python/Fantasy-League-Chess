@@ -1,5 +1,5 @@
-import { LEAGUE_LIST_COLUMNS, supabase } from './supabase'
-import type { User } from '../types'
+import { fetchNotifications, getUnreadNotificationCount, LEAGUE_LIST_COLUMNS, supabase } from './supabase'
+import type { Notification, User } from '../types'
 
 const memory = new Map<string, unknown>()
 
@@ -129,7 +129,68 @@ export function startLeaguesQuery(userId: string): Promise<any[]> {
   return flight
 }
 
+export function inboxCacheKey(userId: string) {
+  return `${userId}:inbox`
+}
+
+export type InboxCache = {
+  notifications: Notification[]
+  unreadCount: number
+}
+
+export function writeInbox(userId: string, cache: InboxCache) {
+  writeView(inboxCacheKey(userId), cache)
+  window.dispatchEvent(new Event('flc-inbox'))
+}
+
+const inboxFlights = new Map<string, Promise<InboxCache | null>>()
+
+export function prefetchInbox(userId: string, force = false): Promise<InboxCache | null> {
+  if (!force) {
+    const existing = inboxFlights.get(userId)
+    if (existing) return existing
+  }
+  const flight = Promise.all([
+    fetchNotifications(userId),
+    getUnreadNotificationCount(userId),
+  ]).then(([list, badge]) => {
+    if (!list.success || !list.notifications) {
+      return readView<InboxCache>(inboxCacheKey(userId))
+    }
+    const cache: InboxCache = {
+      notifications: list.notifications as Notification[],
+      unreadCount: badge.success && badge.count !== undefined
+        ? badge.count
+        : list.notifications.filter((note: { is_read?: boolean }) => !note.is_read).length,
+    }
+    writeInbox(userId, cache)
+    return cache
+  }).catch(() => readView<InboxCache>(inboxCacheKey(userId)))
+  inboxFlights.set(userId, flight)
+  const forget = () => {
+    window.setTimeout(() => {
+      if (inboxFlights.get(userId) === flight) inboxFlights.delete(userId)
+    }, 3000)
+  }
+  flight.then(forget, forget)
+  return flight
+}
+
+function scheduleBackground(task: () => void) {
+  const schedulerApi = (window as Window & {
+    scheduler?: { postTask?: (fn: () => void, opts?: { priority?: string }) => unknown }
+  }).scheduler
+  if (typeof schedulerApi?.postTask === 'function') {
+    schedulerApi.postTask(task, { priority: 'background' })
+    return
+  }
+  window.setTimeout(task, 0)
+}
+
 export function warmAccount(userId: string) {
   void prefetchUser(userId)
   void startLeaguesQuery(userId).catch(() => undefined)
+  scheduleBackground(() => {
+    void prefetchInbox(userId).catch(() => undefined)
+  })
 }

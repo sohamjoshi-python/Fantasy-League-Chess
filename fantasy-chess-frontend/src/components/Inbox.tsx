@@ -1,11 +1,12 @@
 import * as React from 'react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { fetchNotifications, markNotificationAsRead, markAllNotificationsAsRead, deleteNotification, getUnreadNotificationCount } from '../lib/supabase';
+import { markNotificationAsRead, markAllNotificationsAsRead, deleteNotification } from '../lib/supabase';
 import { Notification } from '../types';
 import { useNavigate } from 'react-router-dom';
 import { Bell, Check, Trash2, Calendar, Trophy, Users, Play, Award, UserX, UserPlus, Repeat } from 'lucide-react';
 import AppDialog, { DialogClose } from './ui/AppDialog';
+import { inboxCacheKey, prefetchInbox, readView, writeInbox, type InboxCache } from '../lib/viewCache';
 
 interface InboxProps {
   isOpen: boolean;
@@ -15,59 +16,68 @@ interface InboxProps {
 const Inbox: React.FC<InboxProps> = ({ isOpen, onClose }) => {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const cachedInbox = user ? readView<InboxCache>(inboxCacheKey(user.id)) : null;
+  const [notifications, setNotifications] = useState<Notification[]>(cachedInbox?.notifications ?? []);
+  const [loading, setLoading] = useState(!cachedInbox);
+  const [unreadCount, setUnreadCount] = useState(cachedInbox?.unreadCount ?? 0);
+
+  const persistInbox = (nextNotes: Notification[], nextUnread: number) => {
+    setNotifications(nextNotes);
+    setUnreadCount(nextUnread);
+    if (user) writeInbox(user.id, { notifications: nextNotes, unreadCount: nextUnread });
+  };
 
   useEffect(() => {
-    if (isOpen && user) {
-      loadNotifications();
-      loadUnreadCount();
+    if (!isOpen || !user) return;
+    const cached = readView<InboxCache>(inboxCacheKey(user.id));
+    if (cached) {
+      setNotifications(cached.notifications);
+      setUnreadCount(cached.unreadCount);
+      setLoading(false);
+    } else if (notifications.length === 0) {
+      setLoading(true);
     }
-  }, [isOpen, user]);
-
-  const loadNotifications = async () => {
-    setLoading(true);
-    const { success, notifications: data } = await fetchNotifications();
-    if (success && data) {
-      setNotifications(data);
-    }
-    setLoading(false);
-  };
-
-  const loadUnreadCount = async () => {
-    const { success, count } = await getUnreadNotificationCount();
-    if (success && count !== undefined) {
-      setUnreadCount(count);
-    }
-  };
+    let cancelled = false;
+    prefetchInbox(user.id, true).then((fresh) => {
+      if (cancelled || !fresh) {
+        if (!cancelled) setLoading(false);
+        return;
+      }
+      setNotifications(fresh.notifications);
+      setUnreadCount(fresh.unreadCount);
+      setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, user?.id]);
 
   const handleMarkAsRead = async (notificationId: string) => {
     const { success } = await markNotificationAsRead(notificationId);
     if (success) {
-      setNotifications(prev => 
-        prev.map(n => n.id === notificationId ? { ...n, is_read: true } : n)
+      const wasUnread = notifications.some(n => n.id === notificationId && !n.is_read);
+      persistInbox(
+        notifications.map(n => n.id === notificationId ? { ...n, is_read: true } : n),
+        wasUnread ? Math.max(0, unreadCount - 1) : unreadCount,
       );
-      setUnreadCount(prev => Math.max(0, prev - 1));
     }
   };
 
   const handleMarkAllAsRead = async () => {
     const { success } = await markAllNotificationsAsRead();
     if (success) {
-      setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
-      setUnreadCount(0);
+      persistInbox(notifications.map(n => ({ ...n, is_read: true })), 0);
     }
   };
 
   const handleDelete = async (notificationId: string) => {
     const { success } = await deleteNotification(notificationId);
     if (success) {
-      setNotifications(prev => prev.filter(n => n.id !== notificationId));
       const notification = notifications.find(n => n.id === notificationId);
-      if (notification && !notification.is_read) {
-        setUnreadCount(prev => Math.max(0, prev - 1));
-      }
+      persistInbox(
+        notifications.filter(n => n.id !== notificationId),
+        notification && !notification.is_read ? Math.max(0, unreadCount - 1) : unreadCount,
+      );
     }
   };
 
@@ -152,7 +162,7 @@ const Inbox: React.FC<InboxProps> = ({ isOpen, onClose }) => {
 
         {/* Content */}
         <div className="flex-1 min-h-0 overflow-y-auto p-6">
-          {loading ? (
+          {loading && notifications.length === 0 ? (
             <div className="flex items-center justify-center h-32">
               <div className="text-gray-500">Loading notifications...</div>
             </div>

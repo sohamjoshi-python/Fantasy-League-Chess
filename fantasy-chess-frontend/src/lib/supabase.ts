@@ -883,46 +883,87 @@ export async function autoMarketplaceForBot(botId: string, leagueId: string): Pr
 }
 
 async function currentUserId(): Promise<string | null> {
-  const { data: { user } } = await supabase.auth.getUser();
-  return user?.id ?? null;
+  const { data: { session } } = await supabase.auth.getSession();
+  return session?.user?.id ?? null;
 }
 
 const tradeNotificationId = (id: string) => `trade:${id}`
 const isTradeNotificationId = (id: string) => id.startsWith('trade:')
+const INBOX_PAGE_SIZE = 50
+const UNREAD_BADGE_CAP = 99
+const INBOX_COLUMNS = 'id, user_id, league_id, title, message, type, is_read, created_at, data'
+
+function oneRelated<T>(value: T | T[] | null | undefined): T | null {
+  if (!value) return null
+  return Array.isArray(value) ? value[0] ?? null : value
+}
 
 async function fetchTradeInbox(userId: string) {
-  const { data: notes, error } = await supabase
+  const nested = await supabase
     .from('trade_notifications')
-    .select('id, trade_id, created_at, seen')
+    .select(`
+      id, trade_id, created_at, seen,
+      trades (
+        id, league_id, price, seller_id, player_id, status,
+        chess_players ( id, name )
+      )
+    `)
     .eq('user_id', userId)
     .order('created_at', { ascending: false })
-    .limit(100);
+    .limit(INBOX_PAGE_SIZE);
 
-  if (error || !notes?.length) return [];
+  const notes = nested.error
+    ? (await supabase
+        .from('trade_notifications')
+        .select('id, trade_id, created_at, seen')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(INBOX_PAGE_SIZE)).data
+    : nested.data;
 
-  const tradeIds = notes.map((note) => note.trade_id).filter(Boolean);
-  const { data: trades } = await supabase
-    .from('trades')
-    .select('id, league_id, price, seller_id, player_id, status')
-    .in('id', tradeIds);
+  if (!notes?.length) return [];
 
-  const tradeById = new Map((trades || []).map((trade) => [trade.id, trade]));
-  const playerIds = [...new Set((trades || []).map((trade) => trade.player_id).filter(Boolean))];
-  const sellerIds = [...new Set((trades || []).map((trade) => trade.seller_id).filter(Boolean))];
-  const [{ data: players }, { data: sellers }] = await Promise.all([
-    playerIds.length
-      ? supabase.from('chess_players').select('id, name').in('id', playerIds)
-      : Promise.resolve({ data: [] as { id: string, name: string }[] }),
-    sellerIds.length
-      ? supabase.from('users').select('id, username').in('id', sellerIds)
-      : Promise.resolve({ data: [] as { id: string, username: string }[] }),
-  ]);
-  const playerName = new Map((players || []).map((player) => [player.id, player.name]));
+  type TradeEmbed = {
+    id: string
+    league_id: string
+    price: number
+    seller_id: string
+    player_id: string
+    status: string
+    chess_players?: { id: string, name: string } | { id: string, name: string }[] | null
+  }
+  const tradeById = new Map<string, TradeEmbed>()
+  for (const note of notes) {
+    const embedded = oneRelated((note as { trades?: TradeEmbed | TradeEmbed[] | null }).trades)
+    if (embedded) tradeById.set(embedded.id || note.trade_id, embedded)
+  }
+  if (tradeById.size === 0) {
+    const tradeIds = notes.map((note) => note.trade_id).filter(Boolean)
+    const { data: trades } = tradeIds.length
+      ? await supabase.from('trades').select('id, league_id, price, seller_id, player_id, status').in('id', tradeIds)
+      : { data: [] as TradeEmbed[] }
+    const playerIds = [...new Set((trades || []).map((trade) => trade.player_id).filter(Boolean))]
+    const { data: players } = playerIds.length
+      ? await supabase.from('chess_players').select('id, name').in('id', playerIds)
+      : { data: [] as { id: string, name: string }[] }
+    const playerName = new Map((players || []).map((player) => [player.id, player.name]))
+    for (const trade of trades || []) {
+      tradeById.set(trade.id, {
+        ...trade,
+        chess_players: { id: trade.player_id, name: playerName.get(trade.player_id) || 'A player' },
+      })
+    }
+  }
+  const sellerIds = [...new Set([...tradeById.values()].map((trade) => trade.seller_id).filter(Boolean))]
+  const { data: sellers } = sellerIds.length
+    ? await supabase.from('users').select('id, username').in('id', sellerIds)
+    : { data: [] as { id: string, username: string }[] }
   const sellerName = new Map((sellers || []).map((seller) => [seller.id, seller.username]));
 
   return notes.flatMap((note) => {
-    const trade = tradeById.get(note.trade_id);
-    const name = (trade && playerName.get(trade.player_id)) || 'A player';
+    const trade = tradeById.get(note.trade_id) || oneRelated((note as { trades?: TradeEmbed | TradeEmbed[] | null }).trades);
+    const player = oneRelated(trade?.chess_players);
+    const name = player?.name || 'A player';
     const seller = (trade && sellerName.get(trade.seller_id)) || 'A league member';
     const price = trade?.price ?? '';
     const sold = trade?.status === 'accepted';
@@ -943,17 +984,18 @@ async function fetchTradeInbox(userId: string) {
 }
 
 // Notification functions
-export async function fetchNotifications(): Promise<{ success: boolean, notifications?: any[], error?: any }> {
-  const userId = await currentUserId();
-  if (!userId) return { success: false, error: 'Not signed in' };
+export async function fetchNotifications(userId?: string | null): Promise<{ success: boolean, notifications?: any[], error?: any }> {
+  const id = userId || await currentUserId();
+  if (!id) return { success: false, error: 'Not signed in' };
 
   const [{ data, error }, tradeNotes] = await Promise.all([
     supabase
       .from('notifications')
-      .select('*')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false }),
-    fetchTradeInbox(userId),
+      .select(INBOX_COLUMNS)
+      .eq('user_id', id)
+      .order('created_at', { ascending: false })
+      .limit(INBOX_PAGE_SIZE),
+    fetchTradeInbox(id),
   ]);
 
   const siteNotes = error ? [] : (data || []);
@@ -967,7 +1009,7 @@ export async function fetchNotifications(): Promise<{ success: boolean, notifica
     ...siteNotes,
   ].sort(
     (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-  );
+  ).slice(0, INBOX_PAGE_SIZE);
 
   return { success: true, notifications };
 }
@@ -1044,28 +1086,30 @@ export async function deleteNotification(notificationId: string): Promise<{ succ
   return { success: true };
 }
 
-export async function getUnreadNotificationCount(): Promise<{ success: boolean, count?: number, error?: any }> {
-  const userId = await currentUserId();
-  if (!userId) return { success: true, count: 0 };
+export async function getUnreadNotificationCount(userId?: string | null): Promise<{ success: boolean, count?: number, error?: any }> {
+  const id = userId || await currentUserId();
+  if (!id) return { success: true, count: 0 };
 
-  const [{ count, error }, { count: tradeCount, error: tradeError }] = await Promise.all([
+  const [{ data: site, error }, { data: trade, error: tradeError }] = await Promise.all([
     supabase
       .from('notifications')
-      .select('id', { count: 'exact', head: true })
+      .select('id')
       .eq('is_read', false)
-      .eq('user_id', userId),
+      .eq('user_id', id)
+      .limit(UNREAD_BADGE_CAP),
     supabase
       .from('trade_notifications')
-      .select('id', { count: 'exact', head: true })
+      .select('id')
       .eq('seen', false)
-      .eq('user_id', userId),
+      .eq('user_id', id)
+      .limit(UNREAD_BADGE_CAP),
   ]);
 
   if (error && tradeError) {
     return { success: false, error };
   }
 
-  return { success: true, count: (count || 0) + (tradeCount || 0) };
+  return { success: true, count: (site?.length || 0) + (trade?.length || 0) };
 } 
 
 // Trading System Functions

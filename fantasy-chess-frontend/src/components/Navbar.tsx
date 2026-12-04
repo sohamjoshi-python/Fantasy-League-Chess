@@ -4,9 +4,9 @@ import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { ArrowLeft, LogIn, UserPlus, HelpCircle, Bell, Menu, X } from 'lucide-react'
-import { getUnreadNotificationCount, supabase } from '../lib/supabase'
+import { supabase } from '../lib/supabase'
 import { showInboxAlert } from '../lib/webPush'
-import { prefetchUser, readView } from '../lib/viewCache'
+import { inboxCacheKey, prefetchInbox, prefetchUser, readView, type InboxCache } from '../lib/viewCache'
 import type { User as ProfileUser } from '../types'
 import Inbox from './Inbox'
 import logo from '../assets/fantasy-league-chess-logo-updated.png'
@@ -35,7 +35,8 @@ const Navbar: React.FC = () => {
   const { brandName } = useResponsiveBrandName();
   const [showAuthModal, setShowAuthModal] = useState(false)
   const [isSignUp, setIsSignUp] = useState(false)
-  const [unreadCount, setUnreadCount] = useState(0)
+  const cachedInbox = user ? readView<InboxCache>(inboxCacheKey(user.id)) : null
+  const [unreadCount, setUnreadCount] = useState(cachedInbox?.unreadCount ?? 0)
   const [displayName, setDisplayName] = useState('')
   const instantName = user
     ? readView<ProfileUser>(`${user.id}:profile`)?.username
@@ -68,63 +69,75 @@ const Navbar: React.FC = () => {
   }, [user?.id])
 
   useEffect(() => {
-    if (user) {
-      loadUnreadCount();
-      // Refresh unread count every 30 seconds
-      const interval = setInterval(loadUnreadCount, 30000);
-      const channel = supabase
-        .channel(`notifications:${user.id}`)
-        .on(
-          'postgres_changes',
-          { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` },
-          (payload) => {
-            loadUnreadCount()
-            const row = payload.new as {
-              id?: string
-              title?: string
-              message?: string
-              data?: { link?: string | null }
-            }
-            if (!row?.title || !row?.message) return
-            const link = typeof row.data?.link === 'string' && row.data.link.startsWith('/')
-              ? row.data.link
-              : '/dashboard'
-            void showInboxAlert({
-              title: row.title,
-              body: row.message,
-              url: link,
-              tag: row.id ? `inbox:${row.id}` : 'fantasy-league-chess',
-            })
-          },
-        )
-        .on(
-          'postgres_changes',
-          { event: 'INSERT', schema: 'public', table: 'trade_notifications', filter: `user_id=eq.${user.id}` },
-          (payload) => {
-            loadUnreadCount()
-            const row = payload.new as { trade_id?: string }
-            void showInboxAlert({
-              title: 'New trade offer',
-              body: 'Someone listed a player in your league.',
-              url: '/dashboard',
-              tag: row.trade_id ? `trade:${row.trade_id}` : 'trade',
-            })
-          },
-        )
-        .subscribe();
-      return () => {
-        clearInterval(interval);
-        supabase.removeChannel(channel);
-      };
+    if (!user) {
+      setUnreadCount(0)
+      return
     }
-  }, [user]);
-
-  const loadUnreadCount = async () => {
-    const { success, count } = await getUnreadNotificationCount();
-    if (success && count !== undefined) {
-      setUnreadCount(count);
+    const cached = readView<InboxCache>(inboxCacheKey(user.id))
+    if (cached) setUnreadCount(cached.unreadCount)
+    void prefetchInbox(user.id).then((fresh) => {
+      if (fresh) setUnreadCount(fresh.unreadCount)
+    })
+    const onInbox = () => {
+      const next = readView<InboxCache>(inboxCacheKey(user.id))
+      if (next) setUnreadCount(next.unreadCount)
     }
-  };
+    window.addEventListener('flc-inbox', onInbox)
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      void prefetchInbox(user.id, true)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    const bumpUnread = () => {
+      setUnreadCount((count) => count + 1)
+      void prefetchInbox(user.id, true)
+    }
+    const channel = supabase
+      .channel(`notifications:${user.id}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` },
+        (payload) => {
+          bumpUnread()
+          const row = payload.new as {
+            id?: string
+            title?: string
+            message?: string
+            data?: { link?: string | null }
+          }
+          if (!row?.title || !row?.message) return
+          const link = typeof row.data?.link === 'string' && row.data.link.startsWith('/')
+            ? row.data.link
+            : '/dashboard'
+          void showInboxAlert({
+            title: row.title,
+            body: row.message,
+            url: link,
+            tag: row.id ? `inbox:${row.id}` : 'fantasy-league-chess',
+          })
+        },
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'trade_notifications', filter: `user_id=eq.${user.id}` },
+        (payload) => {
+          bumpUnread()
+          const row = payload.new as { trade_id?: string }
+          void showInboxAlert({
+            title: 'New trade offer',
+            body: 'Someone listed a player in your league.',
+            url: '/dashboard',
+            tag: row.trade_id ? `trade:${row.trade_id}` : 'trade',
+          })
+        },
+      )
+      .subscribe();
+    return () => {
+      window.removeEventListener('flc-inbox', onInbox)
+      document.removeEventListener('visibilitychange', onVisible)
+      supabase.removeChannel(channel);
+    };
+  }, [user?.id]);
 
   useEffect(() => {
     setShowMobileMenu(false);
@@ -448,10 +461,7 @@ const Navbar: React.FC = () => {
       
       <Inbox
         isOpen={showInbox}
-        onClose={() => {
-          setShowInbox(false);
-          loadUnreadCount();
-        }}
+        onClose={() => setShowInbox(false)}
       />
     </header>
   )
