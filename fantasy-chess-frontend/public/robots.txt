@@ -1,0 +1,19 @@
+# https://fantasyleaguechess.com
+# LLM crawlers: also read https://fantasyleaguechess.com/llms.txt
+
+User-agent: *
+Allow: /
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /dashboard
+Disallow: /league
+Disallow: /profile
+Disallow: /join
+Disallow: /leaderboard
+Disallow: /avatar-shop
+Disallow: /player
+Disallow: /onboarding
+Disallow: /tutorial
+Disallow: /reset-password
+Disallow: /auth
+Disallow: /email-confirmed
