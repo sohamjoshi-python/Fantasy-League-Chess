@@ -1,3 +1,4 @@
+import { chessTitleForHandle } from './chessTitle'
 import { CHESS_PLAYER_COLUMNS, supabase } from './supabase'
 import type { ChessPlayer } from '../types'
 import hikaruFace from '../assets/studio/hikaru.png'
@@ -28,7 +29,7 @@ const DISPLAY_NAMES: Record<string, string> = {
   imrosen: 'Eric Rosen',
   nicholas_ilic: 'Nicholas Ilic',
   annacramling: 'Anna Cramling',
-  chessgirl_leyla: 'Leyla',
+  chessgirl_leyla: 'Leyla Mirzaliyeva',
 }
 
 const AVATAR_URLS: Record<string, string> = {
@@ -116,6 +117,47 @@ export function studioDisplayName(handle: string | null | undefined) {
   return DISPLAY_NAMES[handle.toLowerCase()] || handle
 }
 
+export function studioPlayerTitle(handle: string | null | undefined, fallback?: string | null) {
+  return chessTitleForHandle(handle, fallback)
+}
+
+function applyStudioPlayerFacts(player: ChessPlayer): ChessPlayer {
+  return {
+    ...player,
+    title: studioPlayerTitle(player.name, player.title) || undefined,
+    username: player.username || player.name,
+  }
+}
+
+function guestStorageKey(code: string) {
+  return `flc:studio-guest:${code.trim().toUpperCase()}`
+}
+
+let lastGuestToken: string | null = null
+
+export function readStudioGuestToken(code: string) {
+  try {
+    return sessionStorage.getItem(guestStorageKey(code)) || lastGuestToken
+  } catch {
+    return lastGuestToken
+  }
+}
+
+export function writeStudioGuestToken(code: string, token: string) {
+  lastGuestToken = token
+  try {
+    sessionStorage.setItem(guestStorageKey(code), token)
+  } catch {
+    // Private mode can block sessionStorage; the in-memory token still works
+    // for this tab until refresh.
+  }
+}
+
+function guestRpcArgs(code?: string | null) {
+  const token = code ? readStudioGuestToken(code) : lastGuestToken
+  return { p_guest_token: token || null }
+}
+
 export function studioAvatarUrl(handle: string | null | undefined) {
   if (!handle) return null
   return AVATAR_URLS[handle.toLowerCase()] || null
@@ -187,8 +229,18 @@ export function studioCreateGame() {
   return rpcGame('studio_create_game')
 }
 
-export function studioJoinGame(code: string) {
-  return rpcGame('studio_join_game', { p_code: code.trim().toUpperCase() })
+export async function studioJoinGame(code: string) {
+  const normalized = code.trim().toUpperCase()
+  const { data, error } = await supabase.rpc('studio_join_game', {
+    p_code: normalized,
+    ...guestRpcArgs(normalized),
+  })
+  if (error) throw error
+  const row = (data || {}) as Record<string, unknown>
+  if (typeof row.guest_token === 'string' && row.guest_token) {
+    writeStudioGuestToken(normalized, row.guest_token)
+  }
+  return asGame(data)
 }
 
 export function studioStartGame(gameId: string) {
@@ -199,12 +251,16 @@ export function studioStartNextRound(gameId: string) {
   return rpcGame('studio_start_next_round', { p_game_id: gameId })
 }
 
-export function studioPlaceBid(gameId: string, amount: number) {
-  return rpcGame('studio_place_bid', { p_game_id: gameId, p_amount: amount })
+export function studioPlaceBid(gameId: string, amount: number, code?: string) {
+  return rpcGame('studio_place_bid', {
+    p_game_id: gameId,
+    p_amount: amount,
+    ...guestRpcArgs(code),
+  })
 }
 
-export function studioTick(gameId: string) {
-  return rpcGame('studio_tick', { p_game_id: gameId })
+export function studioTick(gameId: string, code?: string) {
+  return rpcGame('studio_tick', { p_game_id: gameId, ...guestRpcArgs(code) })
 }
 
 export async function studioCancelLobby(gameId: string) {
@@ -220,7 +276,7 @@ export async function fetchStudioPlayers(ids: string[]) {
     .select(CHESS_PLAYER_COLUMNS)
     .in('id', unique)
   if (error) throw error
-  return (data || []) as ChessPlayer[]
+  return ((data || []) as ChessPlayer[]).map(applyStudioPlayerFacts)
 }
 
 export function remainingMs(endsAt: string | null, now = Date.now()) {

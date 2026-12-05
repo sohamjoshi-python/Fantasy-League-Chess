@@ -161,6 +161,15 @@ const Profile: React.FC<ProfileProps> = ({ showOnlyShop = false, onCloseShop }) 
             <p className="text-xs text-neutral-500 mt-1">This is your display name that will appear in leagues and leaderboards</p>
           </div>
           <div>
+            <p className="block text-sm font-medium text-neutral-700 mb-2">Password</p>
+            <Link
+              to="/reset-password"
+              className="inline-flex justify-center border-2 border-royalBlue text-royalBlue hover:bg-royalBlue hover:text-white px-4 py-2 rounded-md text-sm font-semibold transition-colors"
+            >
+              Change password
+            </Link>
+          </div>
+          <div>
             <label className="block text-sm font-medium text-neutral-700 mb-2">Gems</label>
             <input
               type="text"

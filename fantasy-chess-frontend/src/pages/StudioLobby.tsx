@@ -128,29 +128,7 @@ export default function StudioLobby() {
     )
   }
 
-  if (!user) {
-    return (
-      <div className="mx-auto w-full max-w-lg px-4 py-16 text-center">
-        <h1 className="text-2xl font-bold text-neutral-900">Sign in to continue</h1>
-        <div className="mt-6 space-y-3">
-          <Link
-            to={`/signin?next=${encodeURIComponent('/studio')}`}
-            className="block w-full rounded-lg bg-royalBlue px-6 py-3 font-medium text-white"
-          >
-            Sign in
-          </Link>
-          <Link
-            to={`/signup?next=${encodeURIComponent('/studio')}`}
-            className="block w-full rounded-lg border-2 border-royalBlue px-6 py-3 font-medium text-royalBlue"
-          >
-            Create account
-          </Link>
-        </div>
-      </div>
-    )
-  }
-
-  if (!allowed) return <NotFound />
+  if (!user || !allowed) return <NotFound />
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">

@@ -2,6 +2,7 @@ import React from 'react'
 import { X, ExternalLink, TrendingUp, Trophy, Target } from 'lucide-react'
 import { ChessPlayer } from '../types'
 import { useNavigate } from 'react-router-dom'
+import { chessTitleForHandle, chessTitleLong } from '../lib/chessTitle'
 import { ordinal } from '../lib/weeklyRecap'
 import AppDialog, { DialogClose } from './ui/AppDialog'
 
@@ -17,6 +18,8 @@ const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player, onClose, 
   const hasCareer = player.tt_career_games !== null && player.tt_career_games !== undefined
   const historyPath = `/player/${player.id}`
   const chessComHandle = player.username || player.name.toLowerCase().replace(/\s+/g, '')
+  const titleCode = chessTitleForHandle(player.username || player.name, player.title)
+  const titleLong = chessTitleLong(titleCode)
 
   const handleViewHistory = () => {
     navigate(historyPath)
@@ -33,9 +36,11 @@ const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player, onClose, 
               <span className="bg-white/20 px-3 py-1 rounded-full">
                 ELO: {player.elo}
               </span>
-              <span className="bg-white/20 px-3 py-1 rounded-full">
-                {player.title || 'GM'}
-              </span>
+              {titleCode ? (
+                <span className="bg-white/20 px-3 py-1 rounded-full">
+                  {titleCode}
+                </span>
+              ) : null}
             </div>
           </div>
           <DialogClose className="text-white hover:bg-white/20 p-2 rounded-lg transition-colors min-h-11 min-w-11">
@@ -98,7 +103,9 @@ const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player, onClose, 
             <h3 className="font-semibold text-lg mb-3 text-gray-900">About</h3>
             <div className="space-y-2 text-gray-700">
               <p><strong>Full Name:</strong> {player.name}</p>
-              <p><strong>Title:</strong> {player.title || 'Grandmaster'}</p>
+              {titleLong ? (
+                <p><strong>Title:</strong> {titleLong}</p>
+              ) : null}
               <p><strong>Rating:</strong> {player.elo}</p>
               {player.country && <p><strong>Country:</strong> {player.country}</p>}
             </div>

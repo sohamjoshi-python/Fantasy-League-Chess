@@ -4,6 +4,7 @@ import { ArrowLeft, ExternalLink, Trophy, TrendingUp, Target, Calendar, Award, M
 import { supabase } from '../lib/supabase'
 import { ChessPlayer } from '../types'
 import { formatCalendarDate } from '../lib/leagueStatus'
+import { chessTitleForHandle } from '../lib/chessTitle'
 import { ordinal } from '../lib/weeklyRecap'
 import { PlayerHistorySkeleton } from '../components/ui/LoadingSpinner'
 import { FinishPlacesChart, PointsByWeekChart } from '../components/PlayerTrendCharts'
@@ -369,6 +370,7 @@ const PlayerHistory: React.FC = () => {
   const hasCareer = player.tt_career_games !== null && player.tt_career_games !== undefined
   const topTenFinishes = finishes.filter((finish) => finish.placement !== null && finish.placement <= 10).length
   const visibleFinishes = showAllFinishes ? finishes : finishes.slice(0, FINISHES_PREVIEW)
+  const playerTitle = chessTitleForHandle(player.username || player.name, player.title)
 
   return (
     <div className="min-h-screen bg-gray-50 py-8">
@@ -388,9 +390,11 @@ const PlayerHistory: React.FC = () => {
             <div className="min-w-0">
               <h1 className="text-2xl sm:text-4xl font-bold mb-3 break-words">{player.name}</h1>
               <div className="flex flex-wrap items-center gap-2 sm:gap-4">
-                <span className="bg-white/20 px-4 py-2 rounded-full text-lg">
-                  {player.title || 'GM'}
-                </span>
+                {playerTitle ? (
+                  <span className="bg-white/20 px-4 py-2 rounded-full text-lg">
+                    {playerTitle}
+                  </span>
+                ) : null}
                 <span className="bg-white/20 px-4 py-2 rounded-full text-lg">
                   ELO: {player.elo}
                 </span>

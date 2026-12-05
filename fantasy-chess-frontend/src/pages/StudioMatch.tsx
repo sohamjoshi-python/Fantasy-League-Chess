@@ -22,6 +22,7 @@ import {
   studioDisplayName,
   studioInitials,
   studioJoinGame,
+  studioPlayerTitle,
   studioMatchPath,
   studioMatchUrl,
   studioPlaceBid,
@@ -50,6 +51,7 @@ function modalPlayer(player: ChessPlayer): ChessPlayer {
     ...player,
     username: player.username || player.name,
     name: studioDisplayName(player.name),
+    title: studioPlayerTitle(player.name, player.title) || undefined,
   }
 }
 
@@ -157,7 +159,6 @@ export default function StudioMatch() {
   const copyTipId = useId()
   const bidInputId = useId()
   const validCode = isStudioCode(code)
-  const invitePath = validCode ? studioMatchPath(code) : '/studio'
 
   const [game, setGame] = useState<StudioGame | null>(null)
   const [players, setPlayers] = useState<ChessPlayer[]>([])
@@ -182,7 +183,7 @@ export default function StudioMatch() {
   }, [])
 
   useEffect(() => {
-    if (!user?.id || !validCode) return
+    if (authLoading || !validCode) return
     let cancelled = false
     setLoading((was) => (gameRefHasRow.current ? was : true))
     setError('')
@@ -202,7 +203,7 @@ export default function StudioMatch() {
     return () => {
       cancelled = true
     }
-  }, [user?.id, validCode, code])
+  }, [authLoading, user?.id, validCode, code])
 
   useEffect(() => {
     if (!game) return
@@ -230,19 +231,24 @@ export default function StudioMatch() {
   }, [game])
 
   useEffect(() => {
-    if (!game?.id || !user?.id) return
-    const channel = supabase
-      .channel(`studio-game-${game.id}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'studio_games', filter: `id=eq.${game.id}` },
-        () => {
-          studioJoinGame(game.code).then(setGame).catch(() => {})
-        },
-      )
-      .subscribe()
+    if (!game?.id) return
+    const refresh = () => {
+      studioJoinGame(game.code).then(setGame).catch(() => {})
+    }
+    const channel = user?.id
+      ? supabase
+          .channel(`studio-game-${game.id}`)
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'studio_games', filter: `id=eq.${game.id}` },
+            refresh,
+          )
+          .subscribe()
+      : null
+    const poll = window.setInterval(refresh, user?.id ? 2500 : 800)
     return () => {
-      supabase.removeChannel(channel)
+      if (channel) supabase.removeChannel(channel)
+      window.clearInterval(poll)
     }
   }, [game?.id, game?.code, user?.id])
 
@@ -256,7 +262,7 @@ export default function StudioMatch() {
     if (!bothLocked && msLeft > 0) return
     if (ticking.current) return
     ticking.current = true
-    studioTick(game.id)
+    studioTick(game.id, game.code)
       .then(setGame)
       .catch(() => {})
       .finally(() => {
@@ -286,7 +292,8 @@ export default function StudioMatch() {
   const myName = game
     ? (game.is_host ? game.host_username : game.guest_username) || 'You'
     : 'You'
-  const iWonPlayer = Boolean(game?.reveal_winner_id && user && game.reveal_winner_id === user.id)
+  const mySeatId = game ? (game.is_host ? game.host_id : game.guest_id) : null
+  const iWonPlayer = Boolean(game?.reveal_winner_id && mySeatId && game.reveal_winner_id === mySeatId)
   const myReveal = game ? (game.is_host ? game.reveal_host_bid : game.reveal_guest_bid) : null
   const theirReveal = game ? (game.is_host ? game.reveal_guest_bid : game.reveal_host_bid) : null
   const scores = game?.scores
@@ -298,7 +305,9 @@ export default function StudioMatch() {
   const timerMax = game?.phase === 'awarding' ? STUDIO_AWARD_SECONDS * 1000 : STUDIO_BID_SECONDS * 1000
   const nextIsFinal = myIds.length + theirIds.length >= STUDIO_LINEUP_SIZE * 2
   const timerValue = Math.min(timerMax, msLeft)
-  const awardingToYou = Boolean(game?.phase === 'awarding' && game.reveal_winner_id && user && game.reveal_winner_id === user.id)
+  const awardingToYou = Boolean(
+    game?.phase === 'awarding' && game.reveal_winner_id && mySeatId && game.reveal_winner_id === mySeatId,
+  )
 
   const reduceMotion = useMemo(
     () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -324,7 +333,7 @@ export default function StudioMatch() {
     setBusy(true)
     setBidError('')
     try {
-      setGame(await studioPlaceBid(game.id, amount))
+      setGame(await studioPlaceBid(game.id, amount, game.code))
     } catch (err) {
       setBidError(publicErrorMessage(err, 'Could not lock that bid.'))
     } finally {
@@ -403,28 +412,10 @@ export default function StudioMatch() {
     )
   }
 
-  if ((authLoading || (user && loading)) && !game) {
+  if ((authLoading || loading) && !game) {
     return (
       <div className="flex min-h-[40vh] items-center justify-center">
         <div className="h-12 w-12 animate-spin rounded-full border-b-2 border-royalBlue" />
-      </div>
-    )
-  }
-
-  if (!user) {
-    const next = encodeURIComponent(invitePath)
-    return (
-      <div className="mx-auto w-full max-w-lg px-4 py-10 text-center">
-        <h1 className="text-2xl font-bold text-neutral-900">You’re invited to a blind auction</h1>
-        <p className="mt-3 text-neutral-600">Sign in to sit down. You will see the same player at the same time.</p>
-        <div className="mt-6 space-y-3">
-          <Link to={`/signin?next=${next}`} className="block rounded-lg bg-royalBlue px-6 py-3 font-medium text-white">
-            Sign in to join
-          </Link>
-          <Link to={`/signup?next=${next}`} className="block rounded-lg border-2 border-royalBlue px-6 py-3 font-medium text-royalBlue">
-            Create account
-          </Link>
-        </div>
       </div>
     )
   }
@@ -523,7 +514,11 @@ export default function StudioMatch() {
                         {studioDisplayName(current.name)}
                       </button>
                     </h1>
-                    <p className="mt-1 text-neutral-600">{current.name} · {current.elo}</p>
+                    <p className="mt-1 text-neutral-600">
+                      {[studioPlayerTitle(current.name, current.title), current.elo]
+                        .filter((part) => part != null && part !== '')
+                        .join(' · ')}
+                    </p>
                   </div>
                 </div>
                 <button

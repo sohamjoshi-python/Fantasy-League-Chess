@@ -11,6 +11,7 @@ import type { User as ProfileUser } from '../types'
 import Inbox from './Inbox'
 import logo from '../assets/fantasy-league-chess-logo-updated.png'
 import { useResponsiveBrandName } from '../utils/browserDetection';
+import { ACCOUNT_EXISTS_MESSAGE, isAccountExistsError } from '../lib/authErrors';
 import { publicErrorMessage } from '../lib/publicError';
 
 const Navbar: React.FC = () => {
@@ -510,9 +511,9 @@ const AuthModal: React.FC<AuthModalProps> = ({ isSignUp, onClose, onToggleMode }
           onClose()
         }, 1500)
       }
-    } catch (error: any) {
-      console.error('Signup/Login error')
-      setError(publicErrorMessage(error, 'An error occurred'))
+    } catch (error: unknown) {
+      const exists = isSignUp && isAccountExistsError(error)
+      setError(exists ? ACCOUNT_EXISTS_MESSAGE : publicErrorMessage(error, 'An error occurred'))
     } finally {
       setLoading(false)
     }
@@ -587,6 +588,9 @@ const AuthModal: React.FC<AuthModalProps> = ({ isSignUp, onClose, onToggleMode }
               <input
                 type="email"
                 id="email"
+                name="email"
+                autoComplete="username"
+                spellCheck={false}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -601,6 +605,8 @@ const AuthModal: React.FC<AuthModalProps> = ({ isSignUp, onClose, onToggleMode }
               <input
                 type="text"
                 id="displayName"
+                name="name"
+                autoComplete="name"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 required
@@ -631,6 +637,9 @@ const AuthModal: React.FC<AuthModalProps> = ({ isSignUp, onClose, onToggleMode }
                 <input
                   type="email"
                   id="email"
+                  name="email"
+                  autoComplete="username"
+                  spellCheck={false}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
@@ -660,6 +669,8 @@ const AuthModal: React.FC<AuthModalProps> = ({ isSignUp, onClose, onToggleMode }
               <input
                 type="password"
                 id="password"
+                name={isSignUp ? 'new-password' : 'password'}
+                autoComplete={isSignUp ? 'new-password' : 'current-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -667,6 +678,17 @@ const AuthModal: React.FC<AuthModalProps> = ({ isSignUp, onClose, onToggleMode }
                 placeholder="Enter your password"
               />
             </div>
+            {!isSignUp ? (
+              <div className="text-right">
+                <Link
+                  to={email.trim() ? `/reset-password?email=${encodeURIComponent(email.trim())}` : '/reset-password'}
+                  className="text-sm text-royalBlue hover:text-blue-700 font-semibold"
+                  onClick={onClose}
+                >
+                  Forgot Password?
+                </Link>
+              </div>
+            ) : null}
 
             {/* Back button for signup step 2 */}
             {isSignUp && (
@@ -691,7 +713,24 @@ const AuthModal: React.FC<AuthModalProps> = ({ isSignUp, onClose, onToggleMode }
         ) : null}
 
         {error && (
-          <div className="text-red-600 text-sm bg-red-50 p-2 rounded border border-red-200">{error}</div>
+          <div className="text-red-600 text-sm bg-red-50 p-2 rounded border border-red-200" role="alert">
+            <p>{error}</p>
+            {isAccountExistsError(error) ? (
+              <p className="mt-2">
+                <button type="button" onClick={handleToggleMode} className="font-semibold underline">
+                  Sign in
+                </button>
+                {' · '}
+                <Link
+                  to={email.trim() ? `/reset-password?email=${encodeURIComponent(email.trim())}` : '/reset-password'}
+                  className="font-semibold underline"
+                  onClick={onClose}
+                >
+                  Reset password
+                </Link>
+              </p>
+            ) : null}
+          </div>
         )}
         {success && (
           <div className="text-green-600 text-sm animate-fade-in-out absolute top-2 left-1/2 transform -translate-x-1/2 bg-white px-4 py-2 rounded shadow z-50 border border-green-200">

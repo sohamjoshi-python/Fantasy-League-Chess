@@ -9,7 +9,7 @@ const NewUserRedirect: React.FC = () => {
   const location = useLocation()
 
   useEffect(() => {
-    if (location.pathname === '/reset-password') return
+    if (location.pathname === '/reset-password' || location.pathname === '/forgot-password') return
     if (location.pathname.startsWith('/join/')) {
       if (user) sessionStorage.removeItem(PENDING_JOIN_KEY)
       return

@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import React, { useState, useEffect, useRef } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { ArrowLeft, Eye, EyeOff, CheckCircle, ChevronRight, ChevronDown } from 'lucide-react'
 import logo from '../assets/fantasy-league-chess-logo-updated.png'
 import { getBrandName } from '../utils/browserDetection';
+import { ACCOUNT_EXISTS_MESSAGE, isAccountExistsError } from '../lib/authErrors';
 import { publicErrorMessage } from '../lib/publicError';
 import { safeReturnPath } from '../lib/leagueJoinLink';
 import { trackSignUp } from '../lib/googleAnalytics';
@@ -18,11 +19,17 @@ const SignUp: React.FC = () => {
   const [success, setSuccess] = useState(false)
   const [showTerms, setShowTerms] = useState(false)
   const [resendNote, setResendNote] = useState('')
+  const [accountExists, setAccountExists] = useState(false)
+  const emailRef = useRef<HTMLInputElement>(null)
 
   const { signUp, user, resendConfirmation } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const nextPath = safeReturnPath(searchParams.get('next'))
+  const signInPath = nextPath ? `/signin?next=${encodeURIComponent(nextPath)}` : '/signin'
+  const resetPath = email.trim()
+    ? `/reset-password?email=${encodeURIComponent(email.trim())}`
+    : '/reset-password'
 
   // Redirect authenticated users only when not showing signup success
   useEffect(() => {
@@ -34,6 +41,7 @@ const SignUp: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
+    setAccountExists(false)
     setLoading(true)
 
     // Validation
@@ -57,8 +65,13 @@ const SignUp: React.FC = () => {
       } else {
         navigate(nextPath || '/join-league')
       }
-    } catch (error: any) {
-      setError(publicErrorMessage(error, 'Failed to create account'))
+    } catch (error: unknown) {
+      const exists = isAccountExistsError(error)
+      setAccountExists(exists)
+      setError(exists ? ACCOUNT_EXISTS_MESSAGE : publicErrorMessage(error, 'Failed to create account'))
+      if (exists) {
+        emailRef.current?.focus()
+      }
     } finally {
       setLoading(false)
     }
@@ -141,6 +154,8 @@ const SignUp: React.FC = () => {
                 <input
                   type="text"
                   id="displayName"
+                  name="name"
+                  autoComplete="name"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-royalBlue focus:border-transparent transition-colors"
@@ -154,10 +169,21 @@ const SignUp: React.FC = () => {
                   Email Address
                 </label>
                 <input
+                  ref={emailRef}
                   type="email"
                   id="email"
+                  name="email"
+                  autoComplete="username"
+                  spellCheck={false}
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value)
+                    if (accountExists) {
+                      setAccountExists(false)
+                      setError('')
+                    }
+                  }}
+                  aria-invalid={accountExists ? true : false}
                   className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-royalBlue focus:border-transparent transition-colors"
                   placeholder="Enter your email"
                   required
@@ -172,10 +198,13 @@ const SignUp: React.FC = () => {
                   <input
                     type={showPassword ? 'text' : 'password'}
                     id="password"
+                    name="new-password"
+                    autoComplete="new-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="w-full px-4 py-3 pr-12 border border-gray-300 rounded-lg focus:ring-2 focus:ring-royalBlue focus:border-transparent transition-colors"
                     placeholder="At least 6 characters"
+                    minLength={6}
                     required
                   />
                   <button
@@ -190,8 +219,19 @@ const SignUp: React.FC = () => {
               </div>
 
               {error && (
-                <div className="p-3 bg-red-100 border border-red-400 text-red-700 rounded-lg">
-                  {error}
+                <div id="signup-error" className="p-3 bg-red-100 border border-red-400 text-red-700 rounded-lg" role="alert">
+                  <p>{error}</p>
+                  {accountExists ? (
+                    <p className="mt-2 text-sm">
+                      <Link to={signInPath} className="font-semibold underline">
+                        Sign in
+                      </Link>
+                      {' · '}
+                      <Link to={resetPath} className="font-semibold underline">
+                        Reset password
+                      </Link>
+                    </p>
+                  ) : null}
                 </div>
               )}
 
@@ -208,12 +248,12 @@ const SignUp: React.FC = () => {
             <div className="mt-6 text-center">
               <p className="text-neutral-700">
                 Already have an account?{' '}
-                <button
-                  onClick={() => navigate(nextPath ? `/signin?next=${encodeURIComponent(nextPath)}` : '/signin')}
+                <Link
+                  to={signInPath}
                   className="text-royalBlue hover:text-blue-700 font-semibold"
                 >
                   Sign In
-                </button>
+                </Link>
               </p>
             </div>
           </div>

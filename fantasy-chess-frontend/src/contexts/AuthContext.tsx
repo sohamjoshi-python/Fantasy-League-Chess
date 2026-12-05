@@ -5,6 +5,7 @@ import { consumeAuthRedirect } from '../lib/consumeAuthRedirect'
 import { keepPushAlive, replayMissedInboxPush } from '../lib/webPush'
 import { clearUserViews, warmAccount } from '../lib/viewCache'
 import { sendWelcomeEmail } from '../lib/resend-email'
+import { ACCOUNT_EXISTS_MESSAGE, isAccountExistsError } from '../lib/authErrors'
 
 interface AuthContextType {
   user: User | null
@@ -250,9 +251,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           emailRedirectTo: `${window.location.origin}/join-league`
         }
       })
-      
+
       if (error) {
+        if (isAccountExistsError(error)) {
+          throw new Error(ACCOUNT_EXISTS_MESSAGE)
+        }
         throw error
+      }
+
+      // Confirm-email projects return a user with no identities instead of an
+      // error when the address is already registered.
+      const identities = data.user?.identities
+      if (!data.session && data.user && Array.isArray(identities) && identities.length === 0) {
+        throw new Error(ACCOUNT_EXISTS_MESSAGE)
       }
 
       // Insert user into public.users table immediately after signup.
