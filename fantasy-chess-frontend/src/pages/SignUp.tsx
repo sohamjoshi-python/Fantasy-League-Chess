@@ -91,7 +91,7 @@ const SignUp: React.FC = () => {
               Check your email and open the confirmation link. It takes you straight to Join a League.
             </p>
             <p className="text-sm text-neutral-600">
-              Open the link on this same device. If nothing happens, send it again.
+              If you don’t see it, check junk or spam. Open the link on this same device. If nothing happens, send it again.
             </p>
             <button
               type="button"
@@ -101,7 +101,7 @@ const SignUp: React.FC = () => {
                 setResendNote('')
                 try {
                   await resendConfirmation(email)
-                  setResendNote('Sent a new confirmation email.')
+                  setResendNote('Sent a new confirmation email. Check junk or spam if it isn’t in your inbox.')
                 } catch (resendError: unknown) {
                   setResendNote(publicErrorMessage(resendError, 'Could not resend the confirmation email.'))
                 } finally {

@@ -180,7 +180,7 @@ const SignIn: React.FC = () => {
                       setResendNote('')
                       try {
                         await resendConfirmation(email)
-                        setResendNote('Confirmation email sent. Open the new link on this device.')
+                        setResendNote('Confirmation email sent. Check junk or spam if it isn’t in your inbox, then open the link on this device.')
                       } catch (resendError: unknown) {
                         setResendNote(publicErrorMessage(resendError, 'Could not resend the confirmation email.'))
                       } finally {

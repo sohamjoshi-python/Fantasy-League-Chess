@@ -497,7 +497,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ isSignUp, onClose, onToggleMode }
     try {
              if (isSignUp) {
          await signUp(email, password, displayName)
-         setSuccess('Account created! Please check your email to verify your account before signing in.')
+         setSuccess('Account created! Check your email to verify — including junk or spam — before signing in.')
          setTimeout(() => {
            setSuccess('')
            onClose()
