@@ -3,7 +3,7 @@ import React from 'react';
 import { supabase, tuesdayGamesImported } from '../lib/supabase';
 import { CoinTransaction, calculatePlayerPrice, getPlayerTier } from '../types/coin-system';
 import { useAuth } from '../contexts/AuthContext';
-import { MarketplaceSkeleton } from './ui/LoadingSpinner';
+import { ButtonSpinner, MarketplaceSkeleton } from './ui/LoadingSpinner';
 import { StaggeredTransition } from './ui/SmoothTransition';
 import { ChessPlayer } from '../types';
 import TradeModal from './TradeModal';
@@ -129,6 +129,7 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
   const [coinsReady, setCoinsReady] = useState(Boolean(cachedMarket));
   const [loading, setLoading] = useState(!cachedMarket);
   const [error, setError] = useState<string | null>(null);
+  const [tradeBusy, setTradeBusy] = useState(false);
   const [buyingPlayer, setBuyingPlayer] = useState<{ player: ChessPlayer; price: number } | null>(null);
   const [sellingToMarketplace, setSellingToMarketplace] = useState<{ player: ChessPlayer; price: number } | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -451,10 +452,11 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
         return;
       }
 
-      // Reload marketplace + parent league state so "My Team" updates immediately.
-      await getOwnedPlayerIds();
-      await loadData();
-      await onTeamUpdate?.();
+      await Promise.all([
+        getOwnedPlayerIds(),
+        loadData(),
+        Promise.resolve(onTeamUpdate?.()),
+      ]);
       setError(null);
     } catch (err) {
       console.error('Buy player error:', err);
@@ -464,19 +466,23 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
 
   // Confirm buy player
   const confirmBuyPlayer = async () => {
-    if (!buyingPlayer) return;
+    if (!buyingPlayer || tradeBusy) return;
+    setTradeBusy(true);
     try {
       await buyPlayer(buyingPlayer.player.id);
       setBuyingPlayer(null);
     } catch (err) {
       console.error('Confirm buy player error:', err);
+    } finally {
+      setTradeBusy(false);
     }
   };
 
   // Confirm sell to marketplace (80% of the player's price, set by the server)
   const confirmSellToMarketplace = async () => {
-    if (!sellingToMarketplace) return;
+    if (!sellingToMarketplace || tradeBusy) return;
     if (blockEndedLeagueAction()) return;
+    setTradeBusy(true);
 
     setError(null);
     try {
@@ -490,14 +496,17 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
         return;
       }
 
-      await removePlayerFromEditableLineup(sellingToMarketplace.player.id);
-      await loadData();
-      await onTeamUpdate?.();
+      await Promise.all([
+        removePlayerFromEditableLineup(sellingToMarketplace.player.id),
+        loadData(),
+        Promise.resolve(onTeamUpdate?.()),
+      ]);
       setSellingToMarketplace(null);
     } catch {
       console.error('Sell to Marketplace exception');
       setError('Failed to sell player to marketplace');
     } finally {
+      setTradeBusy(false);
       setLoading(false);
     }
   };
@@ -1037,16 +1046,21 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
             </div>
             <div className="flex space-x-3">
               <button
+                type="button"
                 onClick={() => setBuyingPlayer(null)}
-                className="flex-1 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
+                disabled={tradeBusy}
+                className="flex-1 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50 disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={confirmBuyPlayer}
-                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
+                disabled={tradeBusy}
+                aria-busy={tradeBusy}
+                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:bg-blue-400"
               >
-                Confirm Purchase
+                {tradeBusy ? <ButtonSpinner label="Buying" /> : 'Confirm Purchase'}
               </button>
             </div>
           </div>
@@ -1080,16 +1094,21 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
             </div>
             <div className="flex space-x-3">
               <button
+                type="button"
                 onClick={() => setSellingToMarketplace(null)}
-                className="flex-1 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
+                disabled={tradeBusy}
+                className="flex-1 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50 disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={confirmSellToMarketplace}
-                className="flex-1 px-4 py-2 bg-amber-600 text-white rounded-md hover:bg-amber-700"
+                disabled={tradeBusy}
+                aria-busy={tradeBusy}
+                className="flex-1 px-4 py-2 bg-amber-600 text-white rounded-md hover:bg-amber-700 disabled:bg-amber-400"
               >
-                Confirm Sale
+                {tradeBusy ? <ButtonSpinner label="Selling" /> : 'Confirm Sale'}
               </button>
             </div>
           </div>

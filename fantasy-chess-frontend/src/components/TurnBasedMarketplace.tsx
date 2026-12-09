@@ -26,7 +26,7 @@ import { publicErrorMessage } from '../lib/publicError';
 import { notifyMarketplaceStartedIfNeeded, notifyMarketplaceTurnIfNeeded } from '../lib/marketplaceTurnEmail';
 import { useMarketplaceData } from '../hooks/useMarketplaceData';
 import { useDebounce } from '../hooks/useDebounce';
-import { LoadingSpinner } from './ui/LoadingSpinner';
+import { ButtonSpinner, LoadingSpinner } from './ui/LoadingSpinner';
 import PlayerCard from './PlayerCard';
 import PlayerDetailModal from './PlayerDetailModal';
 
@@ -764,6 +764,7 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
     }
     setLastActionTime(now);
 
+    setLoading(true);
     try {
       setError(null);
 
@@ -1755,19 +1756,24 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
             </div>
             <div className="flex space-x-3">
               <button
+                type="button"
                 onClick={() => {
                   setShowBuyConfirmation(false);
                   setSelectedPlayer(null);
                 }}
-                className="flex-1 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
+                disabled={loading}
+                className="flex-1 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50 disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={() => buyPlayer(selectedPlayer.id)}
-                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
+                disabled={loading}
+                aria-busy={loading}
+                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:bg-blue-400"
               >
-                Confirm Purchase
+                {loading ? <ButtonSpinner label="Buying" /> : 'Confirm Purchase'}
               </button>
             </div>
           </div>

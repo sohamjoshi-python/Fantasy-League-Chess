@@ -4,6 +4,7 @@ import { Copy, Plus, Trophy, Users } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { publicErrorMessage } from '../lib/publicError'
 import { prefetchUser } from '../lib/viewCache'
+import { useReleaseBoot } from '../lib/bootScreen'
 import {
   copyStudioText,
   installStudioNoIndex,
@@ -38,6 +39,7 @@ export default function StudioLobby() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
+  useReleaseBoot(!(authLoading || allowed === null || (allowed && loading)))
 
   useEffect(() => installStudioNoIndex(), [])
 

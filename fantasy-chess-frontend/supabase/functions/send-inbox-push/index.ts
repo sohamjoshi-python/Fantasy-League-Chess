@@ -1,7 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { getSecretKey } from '../_shared/supabaseKeys.ts'
-import { denied, identifyCaller } from '../_shared/callerAuth.ts'
+import { denied, identifyCaller, isPublishableRequest } from '../_shared/callerAuth.ts'
 import { GENERIC_ERROR, logServerError } from '../_shared/publicError.ts'
 import { configureWebPush, sendPushToUser } from '../_shared/webPush.ts'
 
@@ -32,7 +32,7 @@ serve(async (req) => {
       return caller.kind === 'service' ? json({ success: false, error: 'Missing notificationId.' }, 400) : denied(corsHeaders)
     }
 
-    if (caller.kind === 'anonymous') return denied(corsHeaders)
+    if (caller.kind === 'anonymous' && !isPublishableRequest(req)) return denied(corsHeaders)
 
     const claim = () => {
       let query = supabase
@@ -53,21 +53,32 @@ serve(async (req) => {
     }
     if (!claimed) return json({ success: true, skipped: true, reason: 'already_sent_or_missing' })
 
-    configureWebPush()
     const link = typeof claimed.data?.link === 'string' && claimed.data.link.startsWith('/')
       ? claimed.data.link
       : claimed.league_id
         ? `/league/${claimed.league_id}`
         : '/dashboard'
 
-    const result = await sendPushToUser(supabase, claimed.user_id, {
-      title: claimed.title || 'Fantasy League Chess',
-      body: claimed.message || 'You have a new update.',
-      url: link,
-      tag: `inbox:${claimed.id}`,
-    })
+    try {
+      configureWebPush()
+      const result = await sendPushToUser(supabase, claimed.user_id, {
+        title: claimed.title || 'Fantasy League Chess',
+        body: claimed.message || 'You have a new update.',
+        url: link,
+        tag: `inbox:${claimed.id}`,
+      })
 
-    return json({ success: true, ...result, notificationId: claimed.id })
+      // The claim already marked this row sent. Put it back when every device
+      // rejected the push so a later open can try again.
+      if (result.sent === 0 && result.failed > 0) {
+        await supabase.from('notifications').update({ push_dispatched: false }).eq('id', claimed.id)
+      }
+
+      return json({ success: true, ...result, notificationId: claimed.id })
+    } catch (error) {
+      await supabase.from('notifications').update({ push_dispatched: false }).eq('id', claimed.id)
+      throw error
+    }
   } catch (error) {
     logServerError('send-inbox-push', error)
     return json({ success: false, error: GENERIC_ERROR }, 500)

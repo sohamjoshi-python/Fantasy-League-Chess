@@ -8,7 +8,8 @@ import { publicErrorMessage } from '../lib/publicError'
 import { prefetchUser, readView, writeProfile } from '../lib/viewCache'
 import { User } from '../types'
 import AvatarShop from '../components/AvatarShop'
-import { ProfilePageSkeleton } from '../components/ui/LoadingSpinner'
+import { ButtonSpinner, ProfilePageSkeleton } from '../components/ui/LoadingSpinner'
+import { useReleaseBoot } from '../lib/bootScreen'
 
 interface ProfileProps {
   showOnlyShop?: boolean;
@@ -22,6 +23,7 @@ const Profile: React.FC<ProfileProps> = ({ showOnlyShop = false, onCloseShop }) 
   const [profile, setProfile] = useState<User | null>(cachedProfile)
   const [username, setUsername] = useState(cachedProfile?.username || '')
   const [loading, setLoading] = useState(!cachedProfile)
+  useReleaseBoot(!loading || showOnlyShop)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
   const [showDeleteModal, setShowDeleteModal] = useState(false)
@@ -183,7 +185,7 @@ const Profile: React.FC<ProfileProps> = ({ showOnlyShop = false, onCloseShop }) 
             disabled={saving}
             className="w-full bg-[#1e293b] hover:bg-royalBlue text-white py-2 px-4 rounded-md font-semibold text-sm lg:text-base shadow-lg transition-colors"
           >
-            {saving ? 'Saving...' : 'Save Changes'}
+            {saving ? <ButtonSpinner label="Saving" /> : 'Save Changes'}
           </button>
           {message && <div className="text-green-600 text-center text-sm lg:text-base">{message}</div>}
         </form>

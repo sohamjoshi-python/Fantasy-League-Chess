@@ -7,6 +7,7 @@ import { getLocalDateString, getWeekStartMonday, addDaysToYmd } from '../lib/cal
 import { LeaderboardPageSkeleton } from '../components/ui/LoadingSpinner';
 import { keepIfSame } from '../lib/keepIfSame';
 import { forgetView, forgetViewsWithPrefix, readView, writeView } from '../lib/viewCache';
+import { useReleaseBoot } from '../lib/bootScreen';
 
 interface LeaderboardCache {
   wins: LeaderboardEntry[]
@@ -126,6 +127,7 @@ const Leaderboard: React.FC = () => {
   const [recentWinners, setRecentWinners] = useState<RecentWinner[]>(user?.id ? cachedRecent || [] : []);
   const [weeklyPerformers, setWeeklyPerformers] = useState<WeeklyPerformer[]>([]);
   const [loading, setLoading] = useState(!cachedBoard);
+  useReleaseBoot(!loading);
   const [selectedWeek, setSelectedWeek] = useState<string>('');
 
   useEffect(() => {

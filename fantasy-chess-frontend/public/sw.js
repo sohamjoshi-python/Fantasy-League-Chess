@@ -1,4 +1,4 @@
-const CACHE = 'flc-shell-v6'
+const CACHE = 'flc-shell-v7'
 const SHELL = ['/', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png']
 
 self.addEventListener('install', (event) => {
@@ -48,29 +48,50 @@ self.addEventListener('fetch', (event) => {
 })
 
 self.addEventListener('push', (event) => {
-  const payload = {
+  event.waitUntil(showPush(event))
+})
+
+async function showPush(event) {
+  const fallback = {
     title: 'Fantasy League Chess',
     body: 'You have a new update.',
     url: '/dashboard',
     tag: 'fantasy-league-chess',
   }
+  let payload = fallback
   try {
-    if (event.data) Object.assign(payload, event.data.json())
+    const note = event.notification
+    const data = !note && event.data ? event.data.json() : null
+    const declared = data?.notification || {}
+    if (note || data) {
+      payload = {
+        title: note?.title || declared.title || data?.title || fallback.title,
+        body: note?.body || declared.body || data?.body || fallback.body,
+        url: note?.data?.url || declared.data?.url || data?.url || fallback.url,
+        tag: note?.tag || declared.tag || data?.tag || fallback.tag,
+      }
+    }
   } catch {
-    // Keep the default copy if the payload is not JSON.
+    payload = fallback
   }
 
-  event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      icon: '/icons/icon-192.png',
-      badge: '/icons/icon-192.png',
-      tag: payload.tag || payload.url || 'fantasy-league-chess',
-      renotify: true,
-      data: { url: payload.url || '/dashboard' },
-    }),
-  )
-})
+  const options = {
+    body: String(payload.body || fallback.body),
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    tag: payload.tag || fallback.tag,
+    data: { url: payload.url || fallback.url },
+  }
+  try {
+    await self.registration.showNotification(String(payload.title || fallback.title), options)
+  } catch {
+    await self.registration.showNotification(fallback.title, {
+      body: fallback.body,
+      tag: fallback.tag,
+      data: { url: fallback.url },
+    })
+  }
+}
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()

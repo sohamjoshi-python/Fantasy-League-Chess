@@ -70,17 +70,16 @@ type TuesdayGame = {
 
 /** True if that Titled Tuesday already has at least one imported game. Avoids COUNT(*) on games. */
 export async function tuesdayGamesImported(weekStartMonday: string): Promise<boolean> {
-  const { data, error } = await supabase
+  const { count, error } = await supabase
     .from('games')
-    .select('id')
+    .select('id', { count: 'exact', head: true })
     .eq('date', mondayYmdToTuesdayDot(weekStartMonday))
-    .limit(1)
 
   if (error) {
     console.error('Error checking imported games:', error)
     return false
   }
-  return (data?.length ?? 0) > 0
+  return (count ?? 0) > 0
 }
 
 export async function fetchTuesdayGamesForPlayers(tuesdayDot: string, playerNames: string[]): Promise<TuesdayGame[]> {

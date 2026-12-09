@@ -15,6 +15,7 @@ import { formatRecapDate } from '../lib/weeklyRecap'
 import { keepIfSame } from '../lib/keepIfSame'
 import { formatCalendarDate } from '../lib/leagueStatus'
 import { readView, startLeaguesQuery, writeView } from '../lib/viewCache'
+import { useReleaseBoot } from '../lib/bootScreen'
 
 interface DashboardCache {
   activeLeagues: League[]
@@ -72,6 +73,7 @@ const Dashboard: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const loadGeneration = React.useRef(0);
   const lastLoadedBreakdownKey = React.useRef('');
+  useReleaseBoot(!initialLoading)
 
   useEffect(() => {
     if (user) {

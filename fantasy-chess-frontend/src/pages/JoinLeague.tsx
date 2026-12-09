@@ -11,8 +11,17 @@ import { publicErrorMessage } from '../lib/publicError'
 import { leagueJoinUrl } from '../lib/leagueJoinLink'
 import { keepIfSame } from '../lib/keepIfSame'
 import { readView, writeView } from '../lib/viewCache'
+import { useReleaseBoot } from '../lib/bootScreen'
+import { ButtonSpinner } from '../components/ui/LoadingSpinner'
 
 const PUBLIC_LEAGUES_CACHE = 'public-leagues'
+
+async function cachedCoinBalance(userId: string): Promise<number | null> {
+  const cached = readView<{ coins?: number }>(`${userId}:profile`)
+  if (typeof cached?.coins === 'number') return cached.coins
+  const { data } = await supabase.from('users').select('coins').eq('id', userId).single()
+  return typeof data?.coins === 'number' ? data.coins : null
+}
 
 function getSupabaseErrorMessage(error: unknown, fallback = 'Failed to create league'): string {
   return publicErrorMessage(error, fallback)
@@ -25,6 +34,8 @@ const JoinLeague: React.FC = () => {
   const cachedPublic = readView<League[]>(PUBLIC_LEAGUES_CACHE)
   const [publicLeagues, setPublicLeagues] = useState<League[]>(cachedPublic ?? [])
   const [publicLeaguesLoading, setPublicLeaguesLoading] = useState(!cachedPublic)
+  const [joiningId, setJoiningId] = useState<string | null>(null)
+  useReleaseBoot(!publicLeaguesLoading)
   const [joinCode, setJoinCode] = useState('')
   const [copiedLeagueId, setCopiedLeagueId] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -92,14 +103,8 @@ const JoinLeague: React.FC = () => {
         return
       }
 
-      // Check if user has enough coins
-      const { data: userData } = await supabase
-        .from('users')
-        .select('coins')
-        .eq('id', user.id)
-        .single()
-
-      if (!userData || userData.coins < buyIn) {
+      const coins = await cachedCoinBalance(user.id)
+      if (coins == null || coins < buyIn) {
         setError('You don\'t have enough gems for this buy-in')
         return
       }
@@ -143,7 +148,7 @@ const JoinLeague: React.FC = () => {
 
       await supabase
         .from('users')
-        .update({ coins: userData.coins - buyIn })
+        .update({ coins: coins - buyIn })
         .eq('id', user.id)
       navigate(`/league/${league.id}`)
     } catch (error) {
@@ -255,9 +260,10 @@ const JoinLeague: React.FC = () => {
   }
 
   const joinPublicLeague = async (league: League) => {
-    if (!user) return
+    if (!user || joiningId) return
 
     try {
+      setJoiningId(league.id)
       setLoading(true)
       setError('')
 
@@ -283,31 +289,10 @@ const JoinLeague: React.FC = () => {
         return
       }
 
-      // Check if user has enough coins
-      const { data: userData } = await supabase
-        .from('users')
-        .select('coins')
-        .eq('id', user.id)
-        .single()
-
-      if (!userData || userData.coins < league.buy_in) {
+      const coins = await cachedCoinBalance(user.id)
+      if (coins == null || coins < league.buy_in) {
         setError('You don\'t have enough gems for this league')
         return
-      }
-
-      // Get user's username from users table
-      try {
-        const { data: userData } = await supabase
-          .from('users')
-          .select('username')
-          .eq('id', user.id)
-          .single();
-        
-        if (userData?.username) {
-          // displayName = userData.username;
-        }
-      } catch (err) {
-        console.error('Error getting user username:', err);
       }
 
       // Note: User will be added to member_ids array in the league update below
@@ -317,6 +302,7 @@ const JoinLeague: React.FC = () => {
     } catch (error) {
       setError(publicErrorMessage(error, 'Failed to join league'))
     } finally {
+      setJoiningId(null)
       setLoading(false)
     }
   }
@@ -488,9 +474,10 @@ const JoinLeague: React.FC = () => {
             <button
               type="submit"
               disabled={loading}
+              aria-busy={loading}
               className="w-full bg-[#1e293b] hover:bg-royalBlue disabled:bg-neutral-400 text-white py-3 px-4 rounded-lg font-semibold shadow-lg transition-colors"
             >
-              {loading ? 'Creating...' : 'Create League'}
+              {loading ? <ButtonSpinner label="Creating" /> : 'Create League'}
             </button>
           </form>
         </div>
@@ -562,7 +549,8 @@ const JoinLeague: React.FC = () => {
                     <button
                       type="button"
                       className={`w-full bg-[#1e293b] hover:bg-royalBlue disabled:bg-neutral-400 text-white py-2 px-4 rounded-lg font-medium text-sm lg:text-base shadow-lg transition-colors ${alreadyMember || isFull || joinClosed ? 'opacity-50 cursor-not-allowed' : ''}`}
-                      disabled={alreadyMember || isFull || joinClosed}
+                      disabled={alreadyMember || isFull || joinClosed || joiningId === league.id}
+                      aria-busy={joiningId === league.id}
                       title={
                         alreadyMember
                           ? 'You are already a member of this league'
@@ -574,8 +562,8 @@ const JoinLeague: React.FC = () => {
                       }
                       onClick={() => !alreadyMember && !isFull && !joinClosed && joinPublicLeague(league)}
                     >
-                      {loading
-                        ? 'Joining...'
+                      {joiningId === league.id
+                        ? <ButtonSpinner label="Joining" />
                         : alreadyMember
                           ? 'Already Member'
                           : isFull
@@ -625,9 +613,10 @@ const JoinLeague: React.FC = () => {
             <button
               type="submit"
               disabled={loading}
+              aria-busy={loading}
               className="w-full bg-[#1e293b] hover:bg-royalBlue disabled:bg-neutral-400 text-white py-3 px-4 rounded-lg font-semibold shadow-lg transition-colors"
             >
-              {loading ? 'Joining...' : 'Join League'}
+              {loading ? <ButtonSpinner label="Joining" /> : 'Join League'}
             </button>
           </form>
         </div>

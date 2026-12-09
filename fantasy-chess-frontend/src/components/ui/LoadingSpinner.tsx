@@ -12,6 +12,15 @@ const sizeClasses = {
   lg: 'w-8 h-8'
 };
 
+export function ButtonSpinner({ label }: { label: string }) {
+  return (
+    <span className="inline-flex items-center justify-center gap-2">
+      <progress className="loading-spinner loading-spinner-sm" aria-label={label} />
+      <span>{label}</span>
+    </span>
+  )
+}
+
 export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({ 
   size = 'md', 
   className = '', 

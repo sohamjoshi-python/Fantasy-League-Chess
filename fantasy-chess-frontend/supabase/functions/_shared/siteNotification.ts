@@ -1,6 +1,5 @@
 import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { getSecretKey } from './supabaseKeys.ts'
-import { configureWebPush, sendPushToUser } from './webPush.ts'
 
 /** Email only after the user has been away longer than this. */
 export const ACTIVE_WINDOW_MS = 30 * 60 * 1000
@@ -23,7 +22,7 @@ export async function recipientIsActive(
   return Date.now() - seenAt <= ACTIVE_WINDOW_MS
 }
 
-async function dispatchInboxPush(notificationId: string) {
+export async function dispatchInboxPush(notificationId: string) {
   const base = Deno.env.get('SUPABASE_URL')
   if (!base) return
   try {
@@ -72,22 +71,8 @@ export async function insertSiteNotification(
   }
   if (!data?.id) return true
 
-  const link = typeof row.data?.link === 'string' && row.data.link.startsWith('/')
-    ? row.data.link
-    : row.leagueId
-      ? `/league/${row.leagueId}`
-      : '/dashboard'
-  try {
-    configureWebPush()
-    await sendPushToUser(supabase, row.userId, {
-      title: row.title,
-      body: row.message,
-      url: link,
-      tag: `inbox:${data.id}`,
-    })
-    await supabase.from('notifications').update({ push_dispatched: true }).eq('id', data.id)
-  } catch {
-    await dispatchInboxPush(data.id)
-  }
+  // One sender (send-inbox-push) claims the row. Calling it here covers the
+  // case where the insert trigger cannot reach the function.
+  await dispatchInboxPush(data.id)
   return true
 }

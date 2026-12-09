@@ -30,17 +30,30 @@ function sameSecret(a: string, b: string): boolean {
   return diff === 0
 }
 
-/** Who sent this request: our own servers (secret key), a signed-in user, or anyone else. */
-export async function identifyCaller(req: Request, admin: SupabaseClient): Promise<Caller> {
+function presentedKeys(req: Request): string[] {
   const bearer = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim()
   const apikey = (req.headers.get('apikey') || '').trim()
+  return [bearer, apikey].filter((value) => value.length > 0)
+}
 
+/** The database trigger posts the public anon key. That key is not a user session. */
+export function isPublishableRequest(req: Request): boolean {
+  const presented = presentedKeys(req)
+  const keys = [Deno.env.get('SB_PUBLISHABLE_KEY'), Deno.env.get('SUPABASE_ANON_KEY')]
+    .map((key) => key?.trim() ?? '')
+    .filter((key) => key.length > 0)
+  return presented.some((value) => keys.some((key) => sameSecret(value, key)))
+}
+
+/** Who sent this request: our own servers (secret key), a signed-in user, or anyone else. */
+export async function identifyCaller(req: Request, admin: SupabaseClient): Promise<Caller> {
+  const presented = presentedKeys(req)
   const keys = serviceKeys()
-  const presented = [bearer, apikey].filter((value) => value.length > 0)
   if (presented.some((value) => keys.some((key) => sameSecret(value, key)))) {
     return { kind: 'service' }
   }
 
+  const bearer = presented[0] || ''
   if (bearer.split('.').length === 3) {
     const { data, error } = await admin.auth.getUser(bearer)
     if (!error && data?.user) {

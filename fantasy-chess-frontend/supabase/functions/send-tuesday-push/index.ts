@@ -3,7 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { getSecretKey } from '../_shared/supabaseKeys.ts'
 import { denied, identifyCaller } from '../_shared/callerAuth.ts'
 import { GENERIC_ERROR, logServerError } from '../_shared/publicError.ts'
-import { configureWebPush, sendPushToSubscriptions } from '../_shared/webPush.ts'
+import { dispatchInboxPush } from '../_shared/siteNotification.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -11,9 +11,16 @@ const corsHeaders = {
 }
 
 const REMINDER = {
-  title: 'Titled Tuesday is tomorrow',
-  body: 'Set your lineup tonight. It locks when Tuesday starts (US Eastern).',
+  title: 'Lineups lock tonight',
+  body: 'Titled Tuesday is tomorrow. Check your lineup before Tuesday starts (US Eastern). It locks then, even if you already set one.',
   url: '/dashboard',
+}
+
+function addDays(isoDate: string, days: number) {
+  const [year, month, day] = isoDate.split('-').map(Number)
+  const date = new Date(Date.UTC(year, (month || 1) - 1, day || 1))
+  date.setUTCDate(date.getUTCDate() + days)
+  return date.toISOString().slice(0, 10)
 }
 
 function easternNow(now = new Date()) {
@@ -52,9 +59,17 @@ serve(async (req) => {
 
     const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {}
     const when = easternNow()
-    const due = when.weekday === 'Mon' && when.hour === 20
-    if (!body.force && !due) {
-      return json({ success: true, skipped: true, reason: 'not_monday_8pm_eastern', ...when })
+    // GitHub's Monday-night cron often arrives hours late, on Tuesday morning.
+    // The on-time slot is Monday 8pm Eastern. A Tuesday run is that same reminder.
+    const reminderDate = body.force
+      ? when.date
+      : when.weekday === 'Mon' && when.hour >= 20
+        ? when.date
+        : when.weekday === 'Tue'
+          ? addDays(when.date, -1)
+          : null
+    if (!reminderDate) {
+      return json({ success: true, skipped: true, reason: 'not_monday_night_window', ...when })
     }
 
     if (!body.force) {
@@ -62,50 +77,78 @@ serve(async (req) => {
         .from('push_reminder_sends')
         .select('sent_on')
         .eq('kind', 'tuesday_lineup')
-        .eq('sent_on', when.date)
+        .eq('sent_on', reminderDate)
         .maybeSingle()
       if (alreadyError) throw alreadyError
-      if (already) return json({ success: true, skipped: true, reason: 'already_sent', date: when.date })
+      if (already) return json({ success: true, skipped: true, reason: 'already_sent', date: reminderDate })
     }
 
-    configureWebPush()
+    const reminder = when.weekday === 'Tue'
+      ? {
+          title: 'Lineups are locked',
+          body: 'Titled Tuesday is today. Your lineup is locked for this week (US Eastern).',
+          url: '/dashboard',
+        }
+      : REMINDER
 
-    const { data: subscriptions, error } = await supabase
-      .from('push_subscriptions')
-      .select('id, user_id, endpoint, p256dh, auth')
-    if (error) throw error
+    const tomorrow = addDays(when.date, 1)
+    const seasonThrough = when.weekday === 'Tue' ? when.date : tomorrow
+    const { data: leagues, error: leagueError } = await supabase
+      .from('leagues')
+      .select('member_ids, start_date, end_date')
+      .lte('start_date', seasonThrough)
+      .gte('end_date', when.date)
+    if (leagueError) throw leagueError
 
-    const userIds = [...new Set((subscriptions || []).map((row) => row.user_id).filter(Boolean))]
-    if (userIds.length > 0) {
-      const { error: inboxError } = await supabase.from('notifications').insert(
-        userIds.map((userId) => ({
+    const memberIds = [...new Set(
+      (leagues || []).flatMap((league) => (Array.isArray(league.member_ids) ? league.member_ids : [])),
+    )].filter((id) => typeof id === 'string' && id.length > 0)
+
+    const userIds: string[] = []
+    for (let index = 0; index < memberIds.length; index += 200) {
+      const chunk = memberIds.slice(index, index + 200)
+      const { data: users, error: userError } = await supabase.from('users').select('id').in('id', chunk)
+      if (userError) throw userError
+      for (const user of users || []) userIds.push(user.id)
+    }
+
+    const insertedIds: string[] = []
+    for (let index = 0; index < userIds.length; index += 100) {
+      const chunk = userIds.slice(index, index + 100)
+      const { data: inserted, error: inboxError } = await supabase
+        .from('notifications')
+        .insert(chunk.map((userId) => ({
           user_id: userId,
-          title: REMINDER.title,
-          message: REMINDER.body,
+          title: reminder.title,
+          message: reminder.body,
           type: 'lineup_reminder',
           is_read: false,
-          push_dispatched: true,
-          data: { link: '/dashboard', source: 'send-tuesday-push' },
-        })),
-      )
+          push_dispatched: false,
+          data: { link: reminder.url, source: 'send-tuesday-push' },
+        })))
+        .select('id')
       if (inboxError) throw inboxError
+      for (const row of inserted || []) {
+        if (row.id) insertedIds.push(row.id)
+      }
     }
 
-    const { sent, removed } = await sendPushToSubscriptions(supabase, subscriptions || [], {
-      ...REMINDER,
-      tag: 'tuesday_lineup',
-    })
+    let sent = 0
+    for (const notificationId of insertedIds) {
+      await dispatchInboxPush(notificationId)
+      sent += 1
+    }
 
     if (!body.force) {
       const { error: logError } = await supabase.from('push_reminder_sends').upsert({
         kind: 'tuesday_lineup',
-        sent_on: when.date,
+        sent_on: reminderDate,
         sent_count: sent,
       })
       if (logError) throw logError
     }
 
-    return json({ success: true, sent, failed: (subscriptions || []).length - sent - removed, removed, date: when.date })
+    return json({ success: true, reminded: userIds.length, dispatched: sent, date: reminderDate })
   } catch (error) {
     logServerError('send-tuesday-push', error)
     return json({ success: false, error: GENERIC_ERROR }, 500)

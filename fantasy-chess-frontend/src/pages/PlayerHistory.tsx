@@ -10,6 +10,7 @@ import { PlayerHistorySkeleton } from '../components/ui/LoadingSpinner'
 import { FinishPlacesChart, PointsByWeekChart } from '../components/PlayerTrendCharts'
 import { keepIfSame } from '../lib/keepIfSame'
 import { readView, writeView } from '../lib/viewCache'
+import { useReleaseBoot } from '../lib/bootScreen'
 
 type PlayerHistoryCache = {
   player: ChessPlayer
@@ -177,6 +178,7 @@ const PlayerHistory: React.FC = () => {
   const [finishes, setFinishes] = useState<TitledTuesdayFinish[]>(cachedHistory?.finishes ?? [])
   const [showAllFinishes, setShowAllFinishes] = useState(false)
   const [loading, setLoading] = useState(!cachedHistory)
+  useReleaseBoot(!loading)
   const [activeTab, setActiveTab] = useState<'overview' | 'finishes' | 'games'>('overview')
 
   useEffect(() => {

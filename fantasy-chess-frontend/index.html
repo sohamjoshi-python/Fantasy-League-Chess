@@ -15,6 +15,30 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Fantasy Chess" />
     <title>Fantasy League Chess</title>
+    <style>
+      #boot {
+        position: fixed;
+        inset: 0;
+        z-index: 10000;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        background: #fff;
+        padding: env(safe-area-inset-top) 24px env(safe-area-inset-bottom);
+      }
+      #boot p {
+        margin: 0;
+        font: 600 1.05rem/1.3 system-ui, sans-serif;
+        color: #171717;
+      }
+      #boot img {
+        width: 72px;
+        height: 72px;
+        border-radius: 16px;
+      }
+    </style>
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-KTZ9L0HQQJ"></script>
     <script>
       window.dataLayer = window.dataLayer || [];
@@ -24,6 +48,11 @@
     </script>
   </head>
   <body>
+    <div id="boot">
+      <img src="/icons/icon-192.png" alt="" width="72" height="72" />
+      <p>Fantasy League Chess</p>
+      <progress class="loading-spinner" aria-label="Loading"></progress>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

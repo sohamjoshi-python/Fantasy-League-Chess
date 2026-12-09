@@ -38,7 +38,8 @@ import Marketplace from '../components/Marketplace';
 import TurnBasedMarketplace from '../components/TurnBasedMarketplace';
 import PlayerDetailModal from '../components/PlayerDetailModal';
 import WeeklyRecapShare from '../components/WeeklyRecapShare';
-import { LeaguePageSkeleton, PointBreakdownSkeleton, SkeletonBlock } from '../components/ui/LoadingSpinner';
+import { ButtonSpinner, LeaguePageSkeleton, PointBreakdownSkeleton, SkeletonBlock } from '../components/ui/LoadingSpinner';
+import { useReleaseBoot } from '../lib/bootScreen';
 import { readView, writeView } from '../lib/viewCache';
 import { leagueJoinUrl } from '../lib/leagueJoinLink';
 
@@ -451,6 +452,8 @@ const LeaguePage: React.FC = () => {
   const [standings, setStandings] = useState<any[]>(cachedLeague?.standings ?? [])
   const [loading, setLoading] = useState(false)
   const [initialLoading, setInitialLoading] = useState(!cachedLeague)
+  const [savingLineup, setSavingLineup] = useState(false)
+  useReleaseBoot(!initialLoading)
   const [detailsLoading, setDetailsLoading] = useState(!cachedLeague)
   const [error, setError] = useState('')
   const [selectedPlayerForModal, setSelectedPlayerForModal] = useState<ChessPlayer | null>(null)
@@ -707,13 +710,23 @@ const LeaguePage: React.FC = () => {
       if (generation !== undefined && !(leagueId && user && readView(`${user.id}:league:${leagueId}`))) setLoading(true)
       const currentWeek = getCurrentWeekStart()
       const gamesImportedPromise = tuesdayGamesImported(currentWeek)
+      const teamPromise = supabase
+        .from('teams')
+        .select(TEAM_COLUMNS)
+        .eq('user_id', user.id)
+        .eq('league_id', leagueId)
+        .maybeSingle()
+      const botPromise = supabase
+        .from('bots')
+        .select('*')
+        .eq('league_id', leagueId)
+        .maybeSingle()
 
-      // Get league data
-    const { data: leagueData, error: leagueError } = await supabase
-      .from('leagues')
-      .select('*')
-      .eq('id', leagueId)
-      .single()
+      const { data: leagueData, error: leagueError } = await supabase
+        .from('leagues')
+        .select('*')
+        .eq('id', leagueId)
+        .single()
 
       if (leagueError || !leagueData) {
         console.error('loadLeagueData - league error:', leagueError)
@@ -765,17 +778,8 @@ const LeaguePage: React.FC = () => {
       const standingsPromise = loadStandings(leagueId, undefined, leagueRow)
 
       const [teamResult, botResult, gamesImported, standingsData] = await Promise.all([
-        supabase
-          .from('teams')
-          .select(TEAM_COLUMNS)
-          .eq('user_id', user.id)
-          .eq('league_id', leagueId)
-          .maybeSingle(),
-        supabase
-          .from('bots')
-          .select('*')
-          .eq('league_id', leagueId)
-          .maybeSingle(),
+        teamPromise,
+        botPromise,
         gamesImportedPromise,
         standingsPromise,
       ])
@@ -1104,33 +1108,38 @@ const LeaguePage: React.FC = () => {
     }
 
     try {
-      setLoading(true)
+      setSavingLineup(true)
 
-      const lineupWeek = await getEditableLineupWeekStart()
+      const lineupWeek = editableLineupWeek || await getEditableLineupWeekStart()
       setEditableLineupWeek(lineupWeek)
 
-      const { data: existingLineup, error: existingLineupError } = await supabase
-        .from('lineups')
-        .select('id')
-        .eq('user_id', user.id)
-        .eq('league_id', league.id)
-        .eq('week_start_date', lineupWeek)
-        .maybeSingle()
+      let savedId = currentLineup?.id || ''
+      if (!savedId) {
+        const { data: existingLineup, error: existingLineupError } = await supabase
+          .from('lineups')
+          .select('id')
+          .eq('user_id', user.id)
+          .eq('league_id', league.id)
+          .eq('week_start_date', lineupWeek)
+          .maybeSingle()
 
-      if (existingLineupError) {
-        console.error('Failed to load lineup')
-        setError('Failed to load lineup')
-        return
+        if (existingLineupError) {
+          console.error('Failed to load lineup')
+          setError('Failed to load lineup')
+          return
+        }
+        savedId = existingLineup?.id || ''
       }
 
-      if (existingLineup) {
+      if (savedId) {
         const { error: updateError } = await supabase
           .from('lineups')
           .update({
             player_ids: uniquePlayerIds,
             updated_at: new Date().toISOString()
           })
-          .eq('id', existingLineup.id)
+          .eq('id', savedId)
+          .eq('user_id', user.id)
 
         if (updateError) {
           console.error('Failed to update lineup')
@@ -1138,7 +1147,7 @@ const LeaguePage: React.FC = () => {
           return
         }
       } else {
-        const { error: insertError } = await supabase
+        const { data: inserted, error: insertError } = await supabase
           .from('lineups')
           .insert([
             {
@@ -1148,21 +1157,34 @@ const LeaguePage: React.FC = () => {
               player_ids: uniquePlayerIds,
               total_points: 0
             }
-          ]);
+          ])
+          .select('id')
+          .single()
         if (insertError) {
           console.error('Failed to save lineup')
           setError('Failed to save lineup');
           return;
         }
+        savedId = inserted?.id || ''
       }
 
+      const savedLineup: Lineup = {
+        id: savedId,
+        user_id: user.id,
+        league_id: league.id,
+        week_start_date: lineupWeek,
+        player_ids: uniquePlayerIds,
+        total_points: currentLineup?.total_points || 0,
+        created_at: currentLineup?.created_at || new Date().toISOString(),
+      }
+      setCurrentLineup(savedLineup)
+      setLineupPlayers(teamPlayers.filter((player) => uniquePlayerIds.includes(player.id)))
       setIsEditingLineup(false)
-      await loadLeagueData()
     } catch {
       console.error('Error saving lineup')
       setError('Failed to save lineup')
     } finally {
-      setLoading(false)
+      setSavingLineup(false)
     }
   }
 
@@ -2019,8 +2041,9 @@ const LeaguePage: React.FC = () => {
                 onClick={handleDeleteLeague}
                 className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded font-semibold shadow-lg"
                 disabled={loading}
+                aria-busy={loading}
               >
-                Delete League
+                {loading ? <ButtonSpinner label="Deleting" /> : 'Delete League'}
               </button>
             )}
             {!isOwner && !seasonStarted && user?.id && league?.member_ids?.includes(user.id) && (
@@ -2028,8 +2051,9 @@ const LeaguePage: React.FC = () => {
                 onClick={handleLeaveLeague}
                 className="bg-neutral-300 hover:bg-neutral-400 text-neutral-900 px-4 py-2 rounded font-semibold shadow-lg"
                 disabled={loading}
+                aria-busy={loading}
               >
-                Leave League
+                {loading ? <ButtonSpinner label="Leaving" /> : 'Leave League'}
               </button>
             )}
           </div>
@@ -2294,11 +2318,16 @@ const LeaguePage: React.FC = () => {
                         <button
                           type="button"
                           onClick={saveLineup}
-                          disabled={selectedLineupPlayers.length < 1 || selectedLineupPlayers.length > 5}
+                          disabled={savingLineup || selectedLineupPlayers.length < 1 || selectedLineupPlayers.length > 5}
+                          aria-busy={savingLineup}
                           className="flex w-full min-h-12 items-center justify-center space-x-1 bg-[#1e293b] hover:bg-royalBlue disabled:bg-neutral-400 text-white px-3 lg:px-4 py-3 rounded-lg text-base shadow-lg transition-colors sm:w-auto"
                         >
-                          <Check className="h-4 w-4" />
-                          <span>Save Lineup</span>
+                          {savingLineup ? <ButtonSpinner label="Saving lineup" /> : (
+                            <>
+                              <Check className="h-4 w-4" />
+                              <span>Save Lineup</span>
+                            </>
+                          )}
                         </button>
                         <button
                           type="button"

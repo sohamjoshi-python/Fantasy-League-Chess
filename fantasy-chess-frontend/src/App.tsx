@@ -14,6 +14,7 @@ import PwaLinkCapture from './components/PwaLinkCapture';
 import AuthRedirect from './components/AuthRedirect';
 import ProtectedRoute from './components/ProtectedRoute';
 import { LoadingSpinner } from './components/ui/LoadingSpinner';
+import { markAppReady } from './lib/bootScreen';
 
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const JoinLeague = lazy(() => import('./pages/JoinLeague'))
@@ -86,9 +87,42 @@ function GoogleAnalyticsPageViews() {
   return null
 }
 
+function BootGate() {
+  const { loading, user } = useAuth()
+  const { pathname } = useLocation()
+
+  useEffect(() => {
+    if (loading) return
+    const studio = pathname === '/studio' || pathname.startsWith('/studio/')
+    if (!user && !studio) {
+      markAppReady()
+      return
+    }
+    const holds =
+      pathname === '/dashboard'
+      || pathname.startsWith('/league/')
+      || pathname === '/profile'
+      || pathname === '/avatar-shop'
+      || pathname === '/leaderboard'
+      || pathname.startsWith('/player/')
+      || pathname === '/join-league'
+      || pathname === '/studio'
+      || pathname.startsWith('/studio/')
+    if (!holds) markAppReady()
+  }, [loading, user, pathname])
+
+  useEffect(() => {
+    const timer = window.setTimeout(markAppReady, 12000)
+    return () => window.clearTimeout(timer)
+  }, [])
+
+  return null
+}
+
 function App() {
   return (
     <Router>
+      <BootGate />
       <GoogleAnalyticsPageViews />
       <AuthLinkHandler />
       <PwaLinkCapture />

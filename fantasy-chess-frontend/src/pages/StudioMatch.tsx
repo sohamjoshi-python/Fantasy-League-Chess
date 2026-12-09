@@ -33,6 +33,7 @@ import {
 } from '../lib/studio'
 import type { ChessPlayer } from '../types'
 import { supabase } from '../lib/supabase'
+import { useReleaseBoot } from '../lib/bootScreen'
 
 function playerById(players: ChessPlayer[], id: string | null | undefined) {
   if (!id) return null
@@ -163,6 +164,7 @@ export default function StudioMatch() {
   const [game, setGame] = useState<StudioGame | null>(null)
   const [players, setPlayers] = useState<ChessPlayer[]>([])
   const [loading, setLoading] = useState(true)
+  useReleaseBoot(!((authLoading || loading) && !game))
   const [error, setError] = useState('')
   const [bidText, setBidText] = useState('')
   const [bidError, setBidError] = useState('')
