@@ -348,6 +348,20 @@ serve(async (req) => {
       )
     }
 
+    let headToHead: unknown = null
+    const { error: ensureError } = await supabase.rpc('ensure_head_to_head_cards')
+    if (ensureError) {
+      logServerError('ensure-head-to-head', ensureError)
+    }
+    const { data: headToHeadData, error: headToHeadError } = await supabase.rpc('award_head_to_head_coins', {
+      p_week_date: tuesdayDate,
+    })
+    if (headToHeadError) {
+      logServerError('award-head-to-head', headToHeadError)
+    } else {
+      headToHead = headToHeadData
+    }
+
     let emailsSent = 0
     try {
       const { data: lineupsWithResults, error: lineupsError } = await supabase
@@ -687,6 +701,7 @@ serve(async (req) => {
         lineup_week_start: lineupWeekStart,
         message: `Processed weekly results for ${tuesdayDate}`,
         emailsSent,
+        headToHead,
       }),
       {
         status: 200,

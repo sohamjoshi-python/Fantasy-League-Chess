@@ -41,7 +41,10 @@ import WeeklyRecapShare from '../components/WeeklyRecapShare';
 import { ButtonSpinner, LeaguePageSkeleton, PointBreakdownSkeleton, SkeletonBlock } from '../components/ui/LoadingSpinner';
 import { useReleaseBoot } from '../lib/bootScreen';
 import { readView, writeView } from '../lib/viewCache';
-import { leagueJoinUrl } from '../lib/leagueJoinLink';
+import { leagueJoinUrl } from '../lib/leagueJoinLink'
+import HeadToHeadCard from '../components/HeadToHeadCard'
+import { loadHeadToHeadCard, type HeadToHeadCardData } from '../lib/headToHead'
+import { attendanceText, fetchPlayerAttendance, type SessionAttendance } from '../lib/playerAttendance';
 
 interface LeagueCache {
   league: League
@@ -413,7 +416,7 @@ function CopyInviteLink({ code }: { code: string }) {
 
 const LeaguePage: React.FC = () => {
   const { leagueId } = useParams<{ leagueId: string }>()
-  const { user } = useAuth()
+  const { user, loading: authLoading } = useAuth()
   const navigate = useNavigate();
   const cachedLeague = user && leagueId ? readView<LeagueCache>(`${user.id}:league:${leagueId}`) : null
   const marketplaceAutoStartAttempted = useRef(false)
@@ -452,8 +455,28 @@ const LeaguePage: React.FC = () => {
   const [standings, setStandings] = useState<any[]>(cachedLeague?.standings ?? [])
   const [loading, setLoading] = useState(false)
   const [initialLoading, setInitialLoading] = useState(!cachedLeague)
+  const [headToHead, setHeadToHead] = useState<HeadToHeadCardData | null>(null)
+  const [headToHeadReady, setHeadToHeadReady] = useState(false)
   const [savingLineup, setSavingLineup] = useState(false)
-  useReleaseBoot(!initialLoading)
+  const waitingForHeadToHead = Boolean(user) && !headToHeadReady
+  useReleaseBoot(!initialLoading && !authLoading && !waitingForHeadToHead)
+
+  useEffect(() => {
+    if (authLoading) return
+    if (!leagueId || !user?.id) {
+      setHeadToHead(null)
+      setHeadToHeadReady(true)
+      return
+    }
+    let cancel = false
+    setHeadToHeadReady(false)
+    loadHeadToHeadCard(leagueId).then((data) => {
+      if (cancel) return
+      setHeadToHead(data)
+      setHeadToHeadReady(true)
+    })
+    return () => { cancel = true }
+  }, [leagueId, user?.id, authLoading])
   const [detailsLoading, setDetailsLoading] = useState(!cachedLeague)
   const [error, setError] = useState('')
   const [selectedPlayerForModal, setSelectedPlayerForModal] = useState<ChessPlayer | null>(null)
@@ -461,6 +484,7 @@ const LeaguePage: React.FC = () => {
   // Lineup editing state
   const [isEditingLineup, setIsEditingLineup] = useState(false)
   const [selectedLineupPlayers, setSelectedLineupPlayers] = useState<string[]>(cachedLeague?.currentLineup?.player_ids || [])
+  const [attendance, setAttendance] = useState<Record<string, SessionAttendance>>({})
 
   // Helper: is current user the league owner?
   const isOwner = user?.id && league && user.id === league?.creator_id;
@@ -702,6 +726,19 @@ const LeaguePage: React.FC = () => {
       setError('This league has ended. Lineups can no longer be changed.')
     }
   }, [isEditingLineup, league?.end_date, currentLineup])
+
+  const rosterKey = teamPlayers.map((player) => player.id).join(',')
+  useEffect(() => {
+    if (!rosterKey) {
+      setAttendance({})
+      return
+    }
+    let cancel = false
+    fetchPlayerAttendance(rosterKey.split(',')).then((rows) => {
+      if (!cancel) setAttendance(rows)
+    })
+    return () => { cancel = true }
+  }, [rosterKey])
 
   const loadLeagueData = async (generation?: number) => {
     if (!leagueId || !user) return
@@ -1739,7 +1776,7 @@ const LeaguePage: React.FC = () => {
     }
   };
 
-  if (initialLoading) {
+  if (initialLoading || authLoading || waitingForHeadToHead) {
     return <LeaguePageSkeleton />
   }
 
@@ -2058,6 +2095,10 @@ const LeaguePage: React.FC = () => {
             )}
           </div>
 
+          {user && headToHead && headToHead.matches.length > 0 && (
+            <HeadToHeadCard userId={user.id} data={headToHead} />
+          )}
+
           <div className={`grid grid-cols-1 gap-6 lg:gap-8 ${seasonEnded ? '' : 'lg:grid-cols-2'}`}>
             {/* Standings */}
             <div className="bg-white rounded-lg shadow-lg p-4 lg:p-6 border-2 border-gold relative">
@@ -2242,6 +2283,9 @@ const LeaguePage: React.FC = () => {
                           {player.name}
                         </div>
                         <div className="text-xs text-neutral-600">ELO: {player.elo}</div>
+                        {attendanceText(attendance[player.id]) && (
+                          <div className="text-xs text-neutral-500">{attendanceText(attendance[player.id])}</div>
+                        )}
                         {(player.average_centipawn_loss !== undefined && player.average_centipawn_loss !== null) ? (
                           <div className="text-xs text-neutral-500">ACL: {player.average_centipawn_loss.toFixed(2)}</div>
                         ) : null}
@@ -2311,6 +2355,9 @@ const LeaguePage: React.FC = () => {
                               <ExpandablePlayerName playerName={player.name} />
                             </div>
                             <div className="text-xs lg:text-sm text-neutral-600">ELO: {player.elo}</div>
+                            {attendanceText(attendance[player.id]) && (
+                              <div className="text-xs text-neutral-500">{attendanceText(attendance[player.id])}</div>
+                            )}
                           </button>
                         ))}
                       </div>
@@ -2354,6 +2401,9 @@ const LeaguePage: React.FC = () => {
                           {player.name}
                         </div>
                         <div className="text-xs text-neutral-600">ELO: {player.elo}</div>
+                        {attendanceText(attendance[player.id]) && (
+                          <div className="text-xs text-neutral-500">{attendanceText(attendance[player.id])}</div>
+                        )}
                         {(player.average_centipawn_loss !== undefined && player.average_centipawn_loss !== null) ? (
                           <div className="text-xs text-neutral-500">ACL: {player.average_centipawn_loss.toFixed(2)}</div>
                         ) : null}
