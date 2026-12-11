@@ -49,12 +49,16 @@ function viewOf(duel: HeadToHeadDuel, match: HeadToHeadMatch, userId: string): V
 }
 
 function battleLine(view: View, duel: HeadToHeadDuel): string {
-  const empty = !duel.home_player_id || !duel.away_player_id
+  const middle = duel.away_name === 'The middle' && !duel.away_player_id
+  const empty = !middle && (!duel.home_player_id || !duel.away_player_id)
   if (view.leftMark === 'draw') {
     return `${view.left.name} and ${view.right.name} tie at ${pointsText(view.left.points)}.`
   }
   const winner = view.leftMark === 'win' ? view.left : view.right
   const loser = view.leftMark === 'win' ? view.right : view.left
+  if (middle) {
+    return `${winner.name} beats ${loser.name.toLowerCase()}, ${pointsText(winner.points)} to ${pointsText(loser.points)}.`
+  }
   if (empty) return `${winner.name} wins. ${loser.name} had nobody in that spot.`
   return `${winner.name} wins, ${pointsText(winner.points)} to ${pointsText(loser.points)}.`
 }

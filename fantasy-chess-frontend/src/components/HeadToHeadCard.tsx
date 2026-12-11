@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import HeadToHeadBattles from './HeadToHeadBattles'
-import TableRegion from './ui/TableRegion'
 import { formatCalendarDate } from '../lib/leagueStatus'
 import {
   battleRecord,
@@ -18,11 +17,7 @@ import {
 
 function scoreText(match: HeadToHeadMatch, rows: HeadToHeadDuel[]): string {
   if (!match.outcome) return 'Not scored'
-  if (rows.length === 0) {
-    if (match.home_points == null) return 'Not scored'
-    if (match.away_id == null) return match.home_points.toFixed(2)
-    return `${match.home_points.toFixed(2)} vs ${Number(match.away_points ?? 0).toFixed(2)}`
-  }
+  if (rows.length === 0) return '0–0'
   const { home, away } = battleRecord(rows)
   return `${home}–${away}`
 }
@@ -73,16 +68,198 @@ function yourSummary(match: HeadToHeadMatch, userId: string, names: Map<string, 
   return `${opponent} won the battles ${battles.opponent}–${battles.you}.`
 }
 
-export default function HeadToHeadCard({ userId, data }: { userId: string, data: HeadToHeadCardData }) {
+function ManagerButton({
+  id,
+  userId,
+  label,
+  onManager,
+}: {
+  id: string
+  userId: string
+  label: string
+  onManager?: (id: string) => void
+}) {
+  const text = id === userId ? 'You' : label
+  if (!onManager) return <span>{text}</span>
+  return (
+    <button type="button" className="h2h-name" onClick={() => onManager(id)}>
+      {text}
+    </button>
+  )
+}
+
+function PairingNames({
+  match,
+  userId,
+  nameOf,
+  onManager,
+}: {
+  match: HeadToHeadMatch
+  userId: string
+  nameOf: (id: string) => string
+  onManager?: (id: string) => void
+}) {
+  const name = (id: string) => (
+    <ManagerButton key={id} id={id} userId={userId} label={nameOf(id)} onManager={onManager} />
+  )
+  if (!match.away_id) {
+    return (
+      <span>
+        {name(match.home_id)} {match.home_id === userId ? 'have' : 'has'} a bye
+      </span>
+    )
+  }
+  const youPlay = match.home_id === userId || match.away_id === userId
+  const opponentId = match.home_id === userId ? match.away_id : match.home_id
+  if (youPlay) {
+    return <span>{name(userId)} vs {name(opponentId)}</span>
+  }
+  return <span>{name(match.home_id)} vs {name(match.away_id)}</span>
+}
+
+function resultLine(match: HeadToHeadMatch, rows: HeadToHeadDuel[], names: Map<string, string>): string {
+  if (!match.outcome) return 'Not scored yet'
+  const score = scoreText(match, rows)
+  const bonus = bonusText(match, names)
+  if (bonus === 'None') return `${score} · No coins`
+  if (bonus === 'Not scored') return score
+  return `${score} · ${bonus}`
+}
+
+function WeekBoard({
+  rows,
+  userId,
+  names,
+  duels,
+  onManager,
+}: {
+  rows: HeadToHeadMatch[]
+  userId: string
+  names: Map<string, string>
+  duels: HeadToHeadDuel[]
+  onManager?: (id: string) => void
+}) {
+  const nameOf = (id: string) => names.get(id) || 'Manager'
+  const yours = rows.find((match) => match.home_id === userId || match.away_id === userId)
+  const rest = rows.filter((match) => match !== yours)
+
+  return (
+    <div className="h2h-board">
+      {yours && (
+        <div className="h2h-you">
+          <p className="h2h-kicker">Your match</p>
+          <p className="h2h-you-title">
+            <PairingNames match={yours} userId={userId} nameOf={nameOf} onManager={onManager} />
+          </p>
+          <p className="h2h-you-meta">{resultLine(yours, duelsFor(duels, yours.id), names)}</p>
+        </div>
+      )}
+      {rest.length > 0 && (
+        <div className="h2h-rest">
+          <h3>The other pairings</h3>
+          <ul className="h2h-pairings">
+            {rest.map((match) => {
+              const rowsForMatch = duelsFor(duels, match.id)
+              return (
+                <li key={match.id}>
+                  <PairingNames match={match} userId={userId} nameOf={nameOf} onManager={onManager} />
+                  {match.outcome && <span className="h2h-score">{scoreText(match, rowsForMatch)}</span>}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default function HeadToHeadCard({
+  userId,
+  data,
+  recordPairing = false,
+  onManager,
+}: {
+  userId: string
+  data: HeadToHeadCardData
+  recordPairing?: boolean
+  onManager?: (id: string) => void
+}) {
   const { matches, duels, names } = data
   const [watching, setWatching] = useState(false)
+  const [chosen, setChosen] = useState<string | null>(null)
+  const panelsRef = useRef<HTMLDivElement>(null)
+  const weeksRef = useRef<HTMLDivElement>(null)
 
-  const week = matches ? focusWeek(matches) : null
-  const mine = matches ? yourMatch(matches, week, userId) : null
+  const weeks = useMemo(() => {
+    const dates: string[] = []
+    for (const match of matches) {
+      if (!dates.includes(match.week_date)) dates.push(match.week_date)
+    }
+    return dates
+  }, [matches])
+
+  const focus = matches.length ? focusWeek(matches) : null
+  const next = matches.find((match) => focus != null && match.week_date > focus && (match.home_id === userId || match.away_id === userId))
+  const preferred = next?.week_date ?? focus ?? weeks[0]
+  const selected = chosen && weeks.includes(chosen) ? chosen : preferred
+  const several = weeks.length > 1
+
+  const mine = matches.length && focus ? yourMatch(matches, focus, userId) : null
   const mineDuels = useMemo(
     () => (mine ? duelsFor(duels, mine.id) : []),
     [mine, duels],
   )
+
+  useEffect(() => {
+    if (Object.prototype.hasOwnProperty.call(HTMLElement.prototype, 'focusGroup')) return
+    let cancel = false
+    import('@microsoft/focusgroup-polyfill').then(({ polyfillBodyAndObserve }) => {
+      if (!cancel) polyfillBodyAndObserve()
+    }).catch(() => {})
+    return () => {
+      cancel = true
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    weeksRef.current?.setAttribute('focusgroup', 'tablist nomemory')
+    const root = panelsRef.current
+    if (!root) return
+    root.querySelectorAll<HTMLElement>('[data-week]').forEach((panel) => {
+      const on = !several || panel.dataset.week === selected
+      if (on) {
+        panel.removeAttribute('hidden')
+        if (several) panel.tabIndex = 0
+        else panel.removeAttribute('tabindex')
+      } else {
+        panel.setAttribute('hidden', 'until-found')
+        panel.removeAttribute('tabindex')
+      }
+    })
+    document.getElementById(`h2h-week-${selected}`)?.scrollIntoView({
+      block: 'nearest',
+      inline: 'nearest',
+      container: 'nearest',
+    } as ScrollIntoViewOptions)
+  }, [selected, several, weeks])
+
+  useEffect(() => {
+    const root = panelsRef.current
+    if (!root) return
+    const onMatch = (event: Event) => {
+      const panel = event.target
+      if (!(panel instanceof HTMLElement)) return
+      const date = panel.dataset.week
+      if (!date) return
+      root.querySelectorAll<HTMLElement>('[data-week]').forEach((other) => {
+        if (other !== panel) other.setAttribute('hidden', 'until-found')
+      })
+      setChosen(date)
+    }
+    root.addEventListener('beforematch', onMatch)
+    return () => root.removeEventListener('beforematch', onMatch)
+  }, [weeks])
 
   useEffect(() => {
     if (!mine?.outcome || mineDuels.length === 0) return
@@ -91,16 +268,31 @@ export default function HeadToHeadCard({ userId, data }: { userId: string, data:
 
   if (!matches || matches.length === 0) return null
 
-  const next = matches.find((match) => week != null && match.week_date > week && (match.home_id === userId || match.away_id === userId))
   const nameOf = (id: string) => names.get(id) || 'Manager'
   const opponentId = mine ? (mine.home_id === userId ? mine.away_id : mine.home_id) : null
   const opponentName = opponentId ? nameOf(opponentId) : 'the middle'
+  const aheadDate = next ? weeks.find((date) => date > next.week_date) ?? null : null
+  const aheadMatch = aheadDate
+    ? matches.find((match) => match.week_date === aheadDate && (match.home_id === userId || match.away_id === userId)) ?? null
+    : null
+  const aheadOpponentId = aheadMatch
+    ? (aheadMatch.home_id === userId ? aheadMatch.away_id : aheadMatch.home_id)
+    : null
+  const byWeek = new Map<string, HeadToHeadMatch[]>()
+  for (const match of matches) {
+    const list = byWeek.get(match.week_date) ?? []
+    list.push(match)
+    byWeek.set(match.week_date, list)
+  }
 
   return (
     <section className="bg-white rounded-lg shadow-lg p-4 lg:p-6 border-2 border-gold">
       <h2 id="head-to-head-heading" className="text-lg lg:text-xl font-bold text-neutral-900">Head to head</h2>
       <p className="mt-1 text-sm text-neutral-600">
-        The month is still ranked by lineup points. Each Tuesday your starters face theirs by rating, best against best. Win more of those battles and you earn 20 coins after that Tuesday is scored. A split pays nothing.
+        The month is still ranked by lineup points. {recordPairing
+          ? 'Each Tuesday you play the closest record you have not played yet. Your starters still face theirs by rating, best against best. '
+          : 'Each Tuesday your starters face theirs by rating, best against best. '}
+        Win more of those battles and you earn 20 coins after that Tuesday is scored. A split pays nothing.
       </p>
       {mine && (
         <p className="mt-3 text-sm font-medium text-neutral-900">{yourSummary(mine, userId, names, mineDuels)}</p>
@@ -126,35 +318,54 @@ export default function HeadToHeadCard({ userId, data }: { userId: string, data:
           opponent={opponentName}
         />
       )}
-      <TableRegion labelledBy="head-to-head-caption" className="h2h-scroll mt-4">
-        <table className="h2h-table text-sm">
-          <caption id="head-to-head-caption" className="sr-only">Head to head card</caption>
-          <thead>
-            <tr>
-              <th scope="col">Tuesday</th>
-              <th scope="col">Match</th>
-              <th scope="col">Battles</th>
-              <th scope="col">Bonus</th>
-            </tr>
-          </thead>
-          <tbody>
-            {matches.map((match) => {
-              const yours = match.home_id === userId || match.away_id === userId
-              const matchup = match.away_id
-                ? `${nameOf(match.home_id)} vs ${nameOf(match.away_id)}`
-                : `${nameOf(match.home_id)} has a bye`
-              return (
-                <tr key={match.id} className={yours ? 'is-you' : undefined}>
-                  <th scope="row">{formatCalendarDate(match.week_date)}</th>
-                  <td>{matchup}</td>
-                  <td>{scoreText(match, duelsFor(duels, match.id))}</td>
-                  <td>{bonusText(match, names)}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </TableRegion>
+      {several && (
+        <div ref={weeksRef} aria-label="Tuesdays" className="h2h-weeks">
+          {weeks.map((date) => (
+            <button
+              key={date}
+              type="button"
+              id={`h2h-week-${date}`}
+              aria-selected={date === selected}
+              {...(date === selected ? { focusgroupstart: '' } : {})}
+              onClick={() => setChosen(date)}
+            >
+              {formatCalendarDate(date)}
+            </button>
+          ))}
+        </div>
+      )}
+      <div ref={panelsRef} className="h2h-panels">
+        {weeks.map((date) => (
+          <div
+            key={date}
+            data-week={date}
+            className="h2h-panel"
+            role={several ? 'tabpanel' : undefined}
+            aria-labelledby={several ? `h2h-week-${date}` : undefined}
+          >
+            <WeekBoard rows={byWeek.get(date) ?? []} userId={userId} names={names} duels={duels} onManager={onManager} />
+          </div>
+        ))}
+      </div>
+      {aheadMatch && aheadDate && selected !== aheadDate && (
+        <p className="h2h-ahead">
+          The week after,{' '}
+          <button type="button" className="h2h-name" onClick={() => setChosen(aheadDate)}>
+            {formatCalendarDate(aheadDate)}
+          </button>
+          , {aheadOpponentId ? (
+            <>
+              you play{' '}
+              <ManagerButton
+                id={aheadOpponentId}
+                userId={userId}
+                label={nameOf(aheadOpponentId)}
+                onManager={onManager}
+              />
+            </>
+          ) : 'you have a bye'}.
+        </p>
+      )}
     </section>
   )
 }

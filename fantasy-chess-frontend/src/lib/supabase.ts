@@ -14,13 +14,13 @@ import { isPlayerAlreadyOwnedError } from './leagueStatus'
 export function carriedLineupPlayerIds(
   lineups: Array<{ week_start_date?: string | null; player_ids?: string[] | null }>,
   beforeWeek: string,
-  teamPlayerIds: Set<string>,
+  teamPlayerIds: Set<string> | null,
 ): string[] {
   const earlier = lineups
     .filter((row) => row.week_start_date && compareCalendarDates(String(row.week_start_date), beforeWeek) < 0)
     .sort((a, b) => compareCalendarDates(String(b.week_start_date), String(a.week_start_date)))
   for (const row of earlier) {
-    const ids = (row.player_ids || []).filter((id) => teamPlayerIds.has(id))
+    const ids = (row.player_ids || []).filter((id) => teamPlayerIds == null || teamPlayerIds.has(id))
     if (ids.length > 0) return ids
   }
   return []

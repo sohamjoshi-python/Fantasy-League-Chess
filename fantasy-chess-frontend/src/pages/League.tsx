@@ -256,7 +256,7 @@ async function loadParticipantSheets(options: {
     const ownedLineups = (lineups || []).filter(owns)
     let lineupRow = ownedLineups.find((row) => row.week_start_date === lineupWeek) || null
     if (!lineupRow) {
-      const carriedIds = carriedLineupPlayerIds(ownedLineups, lineupWeek, new Set(teamIds))
+      const carriedIds = carriedLineupPlayerIds(ownedLineups, lineupWeek, teamRow ? new Set(teamIds) : null)
       if (carriedIds.length > 0) {
         lineupRow = {
           user_id: participant.isBot ? null : participant.id,
@@ -411,6 +411,122 @@ function CopyInviteLink({ code }: { code: string }) {
       {copied ? <Check className="h-3 w-3" /> : <Link2 className="h-3 w-3" />}
       {copied ? 'Copied' : 'Copy invite link'}
     </button>
+  )
+}
+
+function StandingLine({
+  standing,
+  current,
+  isOwner,
+  seasonStarted,
+  seasonEnded,
+  onSelect,
+  onRemove,
+}: {
+  standing: any
+  current: boolean
+  isOwner: boolean
+  seasonStarted: boolean
+  seasonEnded: boolean
+  onSelect: (standing: any) => void
+  onRemove: (userId: string) => void
+}) {
+  return (
+    <div
+      className={`flex items-center justify-between p-3 rounded-lg cursor-pointer transition-colors group ${
+        current ? 'bg-royalBlue bg-opacity-10 border border-royalBlue' : 'bg-neutral-50 hover:bg-neutral-100'
+      }`}
+      onClick={() => onSelect(standing)}
+    >
+      <div className="flex items-center space-x-2 sm:space-x-3 min-w-0 flex-1">
+        <div className={`w-6 h-6 lg:w-8 lg:h-8 rounded-full flex items-center justify-center text-xs lg:text-sm font-bold flex-shrink-0 ${
+          current ? 'bg-royalBlue text-white' : 'bg-neutral-300 text-neutral-700'
+        }`}>
+          {standing.rank}
+        </div>
+        <img src={standing.avatar_url} alt="" className="w-6 h-6 sm:w-8 sm:h-8 rounded-full border-2 border-gold flex-shrink-0" />
+        <div className="min-w-0 flex-1">
+          <ExpandableUsername
+            username={standing.display_name}
+            isCurrentUser={current}
+            maxWidth="120px"
+          />
+        </div>
+      </div>
+      <div className="flex flex-col items-end flex-shrink-0 ml-1 sm:ml-2">
+        <p className="font-semibold text-xs sm:text-sm lg:text-base text-neutral-900 whitespace-nowrap">{Number(standing.total_points).toFixed(2)} pts</p>
+        {seasonEnded && typeof standing.prize_gems === 'number' && (
+          <span className="mt-1 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] sm:text-[11px] font-bold text-amber-900 ring-1 ring-gold/50">
+            {Number(standing.prize_gems).toFixed(0)} gems
+          </span>
+        )}
+        {isOwner && !seasonStarted && standing.user_id !== undefined && !current && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onRemove(standing.user_id);
+            }}
+            className="text-red-600 hover:text-red-800 p-1 rounded transition-colors flex-shrink-0"
+            title="Remove player from league"
+          >
+            <X className="w-3 h-3 sm:w-4 sm:h-4" />
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function StandingsList({
+  rows,
+  limit,
+  userId,
+  isOwner,
+  seasonStarted,
+  seasonEnded,
+  onSelect,
+  onRemove,
+}: {
+  rows: any[]
+  limit: number
+  userId?: string
+  isOwner: boolean
+  seasonStarted: boolean
+  seasonEnded: boolean
+  onSelect: (standing: any) => void
+  onRemove: (userId: string) => void
+}) {
+  const top = rows.slice(0, limit)
+  const you = rows.find((row, index) => index >= limit && row.user_id === userId)
+  const rest = rows.slice(limit).filter((row) => row !== you)
+  const line = (standing: any) => (
+    <StandingLine
+      key={standing.user_id}
+      standing={standing}
+      current={standing.user_id === userId}
+      isOwner={isOwner}
+      seasonStarted={seasonStarted}
+      seasonEnded={seasonEnded}
+      onSelect={onSelect}
+      onRemove={onRemove}
+    />
+  )
+  return (
+    <div className="space-y-3">
+      {top.map(line)}
+      {you && line(you)}
+      {rest.length > 0 && (
+        <details className="standings-more">
+          <summary>
+            <span className="is-more">View more</span>
+            <span className="is-less">View less</span>
+          </summary>
+          <div className="standings-more-body">
+            {rest.map(line)}
+          </div>
+        </details>
+      )}
+    </div>
   )
 }
 
@@ -977,14 +1093,14 @@ const LeaguePage: React.FC = () => {
           .select('user_id, bot_id, total_points')
           .eq('league_id', leagueId),
         botData
-          ? Promise.resolve({ data: botData, error: null })
+          ? Promise.resolve({ data: [botData], error: null })
           : supabase
               .from('bots')
-              .select('*')
-              .eq('league_id', leagueId)
-              .maybeSingle(),
+              .select('id, name')
+              .eq('league_id', leagueId),
       ])
-      const resolvedBot = botData || botFetch.data || null
+      const leagueBots = (botData ? [botData] : botFetch.data || []).filter((bot) => bot?.id)
+      const botIds = new Set(leagueBots.map((bot) => bot.id))
 
       if (payoutResult.error) {
         console.warn('Could not load payout row for standings coin display:', payoutResult.error)
@@ -1021,16 +1137,8 @@ const LeaguePage: React.FC = () => {
 
       // Create standings data for all members (excluding bots)
       const standingsData = Array.from(allUserIds)
-        .filter(userId => {
-          // Filter out bots - they will be added separately
-          // Check if this user ID matches the bot ID
-          return !resolvedBot || userId !== resolvedBot.id
-        })
+        .filter(userId => !botIds.has(userId))
         .map(userId => {
-          // Double-check this isn't a bot
-          if (resolvedBot && userId === resolvedBot.id) {
-            return null
-          }
           return {
             user_id: userId,
             display_name: userMap[userId]?.username || 'Unknown User',
@@ -1039,27 +1147,24 @@ const LeaguePage: React.FC = () => {
             prize_gems: null as number | null,
             rank: 0,
             avatar_url: resolveAvatarUrl(userMap[userId]?.avatar_url),
+            is_bot: false,
           }
         })
         .filter((item): item is NonNullable<typeof item> => item !== null) // Type-safe filter
 
-      // Add bot to standings if it exists
-      if (resolvedBot) {
-        // Sum up all lineups for this bot by bot_id
-        let botPoints = 0
-        if (lineups) {
-          botPoints = lineups
-            .filter(lineup => lineup.bot_id === resolvedBot.id)
-            .reduce((sum, lineup) => sum + (lineup.total_points || 0), 0)
-        }
+      for (const bot of leagueBots) {
+        const botPoints = (lineups || [])
+          .filter(lineup => lineup.bot_id === bot.id)
+          .reduce((sum, lineup) => sum + (lineup.total_points || 0), 0)
         standingsData.push({
-          user_id: resolvedBot.id,
-          display_name: `${resolvedBot.name} ðŸ¤–`, // Use bot.name from the bots table
+          user_id: bot.id,
+          display_name: bot.name,
           total_points: botPoints,
           coin_delta: 0,
           prize_gems: null as number | null,
           rank: 0,
           avatar_url: resolveAvatarUrl(),
+          is_bot: true,
         })
       }
 
@@ -1068,11 +1173,11 @@ const LeaguePage: React.FC = () => {
         if (b.total_points !== a.total_points) return b.total_points - a.total_points
         return a.user_id < b.user_id ? -1 : 1
       })
-      const humanCount = standingsData.filter((standing) => !resolvedBot || standing.user_id !== resolvedBot.id).length
+      const humanCount = standingsData.filter((standing) => !botIds.has(standing.user_id)).length
       let humanPlace = 0
       standingsData.forEach((standing, index) => {
         standing.rank = index + 1
-        const isBot = Boolean(resolvedBot && standing.user_id === resolvedBot.id)
+        const isBot = botIds.has(standing.user_id)
         if (isBot) {
           standing.coin_delta = 0
           standing.prize_gems = null
@@ -1417,7 +1522,7 @@ const LeaguePage: React.FC = () => {
     let cancelled = false
     const participants = standings.map((row) => ({
       id: row.user_id,
-      isBot: Boolean(bot && row.user_id === bot.id),
+      isBot: Boolean(row.is_bot),
     }))
     const leagueSnapshot = league
 
@@ -1467,7 +1572,7 @@ const LeaguePage: React.FC = () => {
     if (!league || !leagueId) return
     setSelectedUserDetailsLoading(true)
     try {
-      const isBot = Boolean(bot && participantId === bot.id)
+      const isBot = Boolean(userData.is_bot)
       const currentWeek = getCurrentWeekStart()
       const gamesImported = await hasImportedGamesForWeek(currentWeek)
       const lineupWeek = getOpenLineupMonday(
@@ -2096,7 +2201,20 @@ const LeaguePage: React.FC = () => {
           </div>
 
           {user && headToHead && headToHead.matches.length > 0 && (
-            <HeadToHeadCard userId={user.id} data={headToHead} />
+            <HeadToHeadCard
+              userId={user.id}
+              data={headToHead}
+              recordPairing={(league?.member_ids?.length ?? 0) > 20}
+              onManager={(managerId) => {
+                const standing = standings.find((row) => row.user_id === managerId)
+                handleUserClick(standing ?? {
+                  user_id: managerId,
+                  display_name: headToHead.names.get(managerId) || 'Manager',
+                  avatar_url: resolveAvatarUrl(),
+                  is_bot: false,
+                })
+              }}
+            />
           )}
 
           <div className={`grid grid-cols-1 gap-6 lg:gap-8 ${seasonEnded ? '' : 'lg:grid-cols-2'}`}>
@@ -2157,49 +2275,16 @@ const LeaguePage: React.FC = () => {
                   {standings.length > 3 && (
                     <div className="mt-6">
                       <h3 className="text-base font-semibold mb-2 text-neutral-900">Other Players</h3>
-                      <div className="space-y-2">
-                        {standings.slice(3).map((standing) => (
-                          <div
-                            key={standing.user_id}
-                            className="flex items-center justify-between p-2 rounded bg-neutral-50 border border-neutral-200"
-                          >
-                            <div className="flex items-center space-x-3 min-w-0 flex-1">
-                              <div className={`w-6 h-6 lg:w-8 lg:h-8 rounded-full flex items-center justify-center text-xs lg:text-sm font-bold flex-shrink-0 ${
-                                standing.user_id === user?.id ? 'bg-royalBlue text-white' : 'bg-neutral-300 text-neutral-700'
-                              }`}>
-                                {standing.rank}
-                              </div>
-                              <img src={standing.avatar_url} alt="Avatar" className="w-8 h-8 rounded-full border-2 border-gold" />
-                              <div className="min-w-0 flex-1">
-                                <ExpandableUsername 
-                                  username={standing.display_name}
-                                  isCurrentUser={standing.user_id === user?.id}
-                                />
-                              </div>
-                            </div>
-                            <div className="flex flex-col items-end flex-shrink-0 ml-2">
-                              <p className="font-semibold text-sm lg:text-base text-neutral-900">{Number(standing.total_points).toFixed(2)} points</p>
-                              {typeof standing.prize_gems === 'number' && (
-                                <span className="mt-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-900 ring-1 ring-gold/50">
-                                  {Number(standing.prize_gems).toFixed(0)} gems
-                                </span>
-                              )}
-                              {isOwner && !seasonStarted && standing.user_id !== user?.id && (
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    removeUserFromLeague(standing.user_id);
-                                  }}
-                                  className="text-red-600 hover:text-red-800 p-1 rounded transition-colors"
-                                  title="Remove player from league"
-                                >
-                                  <X className="w-4 h-4" />
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+                      <StandingsList
+                        rows={standings.slice(3)}
+                        limit={7}
+                        userId={user?.id}
+                        isOwner={!!isOwner}
+                        seasonStarted={seasonStarted}
+                        seasonEnded={seasonEnded}
+                        onSelect={handleUserClick}
+                        onRemove={removeUserFromLeague}
+                      />
                     </div>
                   )}
                   {standings.length === 0 && (
@@ -2207,53 +2292,16 @@ const LeaguePage: React.FC = () => {
                   )}
                 </>
               ) : (
-                <div className="space-y-3">
-                  {standings.map((standing) => (
-                    <div
-                      key={standing.user_id}
-                      className={`flex items-center justify-between p-3 rounded-lg cursor-pointer transition-colors group ${
-                        standing.user_id === user?.id ? 'bg-royalBlue bg-opacity-10 border border-royalBlue' : 'bg-neutral-50 hover:bg-neutral-100'
-                      }`}
-                      onClick={() => handleUserClick(standing)}
-                    >
-                      <div className="flex items-center space-x-2 sm:space-x-3 min-w-0 flex-1">
-                        <div className={`w-6 h-6 lg:w-8 lg:h-8 rounded-full flex items-center justify-center text-xs lg:text-sm font-bold flex-shrink-0 ${
-                          standing.user_id === user?.id ? 'bg-royalBlue text-white' : 'bg-neutral-300 text-neutral-700'
-                        }`}>
-                          {standing.rank}
-                        </div>
-                        <img src={standing.avatar_url} alt="Avatar" className="w-6 h-6 sm:w-8 sm:h-8 rounded-full border-2 border-gold flex-shrink-0" />
-                        <div className="min-w-0 flex-1">
-                          <ExpandableUsername 
-                            username={standing.display_name}
-                            isCurrentUser={standing.user_id === user?.id}
-                            maxWidth="120px"
-                          />
-                        </div>
-                      </div>
-                      <div className="flex flex-col items-end flex-shrink-0 ml-1 sm:ml-2">
-                        <p className="font-semibold text-xs sm:text-sm lg:text-base text-neutral-900 whitespace-nowrap">{Number(standing.total_points).toFixed(2)} pts</p>
-                        {seasonEnded && typeof standing.prize_gems === 'number' && (
-                          <span className="mt-1 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] sm:text-[11px] font-bold text-amber-900 ring-1 ring-gold/50">
-                            {Number(standing.prize_gems).toFixed(0)} gems
-                          </span>
-                        )}
-                        {isOwner && !seasonStarted && standing.user_id !== user?.id && (
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              removeUserFromLeague(standing.user_id);
-                            }}
-                            className="text-red-600 hover:text-red-800 p-1 rounded transition-colors flex-shrink-0"
-                            title="Remove player from league"
-                          >
-                            <X className="w-3 h-3 sm:w-4 sm:h-4" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <StandingsList
+                  rows={standings}
+                  limit={10}
+                  userId={user?.id}
+                  isOwner={!!isOwner}
+                  seasonStarted={seasonStarted}
+                  seasonEnded={seasonEnded}
+                  onSelect={handleUserClick}
+                  onRemove={removeUserFromLeague}
+                />
               )}
             </div>
 

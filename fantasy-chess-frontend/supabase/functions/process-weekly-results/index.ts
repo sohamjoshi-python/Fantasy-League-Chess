@@ -362,6 +362,11 @@ serve(async (req) => {
       headToHead = headToHeadData
     }
 
+    const { error: refreshError } = await supabase.rpc('ensure_head_to_head_cards')
+    if (refreshError) {
+      logServerError('ensure-head-to-head-after-award', refreshError)
+    }
+
     let emailsSent = 0
     try {
       const { data: lineupsWithResults, error: lineupsError } = await supabase
