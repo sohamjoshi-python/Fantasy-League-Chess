@@ -2,11 +2,26 @@ name: Tuesday Lineup Push
 
 on:
   schedule:
-    # Monday 8:00 PM US Eastern. Daylight time is 00:00 UTC Tuesday.
-    # Standard time is 01:00 UTC Tuesday. The function sends on only one of them.
-    - cron: "0 0 * * 2"
-    - cron: "0 1 * * 2"
+    # Monday morning US Eastern, off the top of the hour so GitHub is less likely to delay it.
+    # 12:17 UTC is 8:17 AM during daylight time and 7:17 AM during standard time.
+    # 13:17 UTC is 8:17 AM during standard time and 9:17 AM during daylight time.
+    # The function sends once. A later Monday run is the same warning, so a delay still lands before Tuesday.
+    - cron: "17 12 * * 1"
+    - cron: "17 13 * * 1"
+    # Backup the same Monday, mid-afternoon Eastern, in case the morning run is dropped.
+    - cron: "17 20 * * 1"
+    # Tuesday morning US Eastern. This is the "lineups are locked" notice, separate from the warning.
+    - cron: "17 12 * * 2"
+    - cron: "17 13 * * 2"
   workflow_dispatch:
+    inputs:
+      slot:
+        description: Which notice to send
+        required: true
+        type: choice
+        options:
+          - reminder
+          - locked
 
 permissions:
   contents: read
@@ -15,13 +30,22 @@ jobs:
   send-push:
     runs-on: ubuntu-latest
     steps:
-      - name: Send Monday lineup reminders
+      - name: Send lineup notice
         env:
           SB_URL: ${{ secrets.SB_URL }}
           SB_SECRET_KEY: ${{ secrets.SB_SECRET_KEY }}
+          REQUESTED_SLOT: ${{ github.event.inputs.slot }}
+          SCHEDULE: ${{ github.event.schedule }}
         run: |
+          SLOT="$REQUESTED_SLOT"
+          if [ -z "$SLOT" ]; then
+            case "$SCHEDULE" in
+              "17 12 * * 2"|"17 13 * * 2") SLOT=locked ;;
+              *) SLOT=reminder ;;
+            esac
+          fi
           curl --fail-with-body -sS -X POST "$SB_URL/functions/v1/send-tuesday-push" \
             -H "Authorization: Bearer $SB_SECRET_KEY" \
             -H "apikey: $SB_SECRET_KEY" \
             -H "Content-Type: application/json" \
-            -d '{}'
+            -d "{\"slot\":\"$SLOT\"}"

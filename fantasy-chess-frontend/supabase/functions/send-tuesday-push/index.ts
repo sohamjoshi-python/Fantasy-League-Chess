@@ -16,6 +16,12 @@ const REMINDER = {
   url: '/dashboard',
 }
 
+const LOCKED = {
+  title: 'Lineups are locked',
+  body: 'Titled Tuesday is today. Your lineup is locked for this week (US Eastern).',
+  url: '/dashboard',
+}
+
 function addDays(isoDate: string, days: number) {
   const [year, month, day] = isoDate.split('-').map(Number)
   const date = new Date(Date.UTC(year, (month || 1) - 1, day || 1))
@@ -59,37 +65,38 @@ serve(async (req) => {
 
     const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {}
     const when = easternNow()
-    // GitHub's Monday-night cron often arrives hours late, on Tuesday morning.
-    // The on-time slot is Monday 8pm Eastern. A Tuesday run is that same reminder.
-    const reminderDate = body.force
-      ? when.date
-      : when.weekday === 'Mon' && when.hour >= 20
-        ? when.date
-        : when.weekday === 'Tue'
-          ? addDays(when.date, -1)
-          : null
-    if (!reminderDate) {
-      return json({ success: true, skipped: true, reason: 'not_monday_night_window', ...when })
+    // Monday morning sends the warning. Any later Monday run is the same warning,
+    // so a delayed job still lands before Tuesday. Tuesday sends the lock notice
+    // on its own, and a late Monday job must not turn into that notice.
+    const requested = body.slot === 'reminder' || body.slot === 'locked' ? body.slot : null
+    const notice = requested === 'reminder' || (!requested && when.weekday === 'Mon')
+      ? { kind: 'tuesday_lineup', sentOn: when.date, message: REMINDER, weekday: 'Mon' }
+      : requested === 'locked' || (!requested && when.weekday === 'Tue')
+        ? { kind: 'tuesday_lineup_locked', sentOn: when.date, message: LOCKED, weekday: 'Tue' }
+        : null
+    if (!notice || when.weekday !== notice.weekday) {
+      return json({
+        success: true,
+        skipped: true,
+        reason: requested && when.weekday !== (requested === 'reminder' ? 'Mon' : 'Tue')
+          ? 'window_passed'
+          : 'outside_send_window',
+        ...when,
+      })
     }
 
     if (!body.force) {
       const { data: already, error: alreadyError } = await supabase
         .from('push_reminder_sends')
         .select('sent_on')
-        .eq('kind', 'tuesday_lineup')
-        .eq('sent_on', reminderDate)
+        .eq('kind', notice.kind)
+        .eq('sent_on', notice.sentOn)
         .maybeSingle()
       if (alreadyError) throw alreadyError
-      if (already) return json({ success: true, skipped: true, reason: 'already_sent', date: reminderDate })
+      if (already) return json({ success: true, skipped: true, reason: 'already_sent', date: notice.sentOn, kind: notice.kind })
     }
 
-    const reminder = when.weekday === 'Tue'
-      ? {
-          title: 'Lineups are locked',
-          body: 'Titled Tuesday is today. Your lineup is locked for this week (US Eastern).',
-          url: '/dashboard',
-        }
-      : REMINDER
+    const reminder = notice.message
 
     const tomorrow = addDays(when.date, 1)
     const seasonThrough = when.weekday === 'Tue' ? when.date : tomorrow
@@ -141,14 +148,14 @@ serve(async (req) => {
 
     if (!body.force) {
       const { error: logError } = await supabase.from('push_reminder_sends').upsert({
-        kind: 'tuesday_lineup',
-        sent_on: reminderDate,
+        kind: notice.kind,
+        sent_on: notice.sentOn,
         sent_count: sent,
       })
       if (logError) throw logError
     }
 
-    return json({ success: true, reminded: userIds.length, dispatched: sent, date: reminderDate })
+    return json({ success: true, reminded: userIds.length, dispatched: sent, date: notice.sentOn, kind: notice.kind })
   } catch (error) {
     logServerError('send-tuesday-push', error)
     return json({ success: false, error: GENERIC_ERROR }, 500)
