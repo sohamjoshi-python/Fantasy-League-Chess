@@ -132,16 +132,19 @@ function WeekBoard({
   names,
   duels,
   onManager,
+  onWatch,
 }: {
   rows: HeadToHeadMatch[]
   userId: string
   names: Map<string, string>
   duels: HeadToHeadDuel[]
   onManager?: (id: string) => void
+  onWatch?: (matchId: string) => void
 }) {
   const nameOf = (id: string) => names.get(id) || 'Manager'
   const yours = rows.find((match) => match.home_id === userId || match.away_id === userId)
   const rest = rows.filter((match) => match !== yours)
+  const yoursDuels = yours ? duelsFor(duels, yours.id) : []
 
   return (
     <div className="h2h-board">
@@ -151,7 +154,12 @@ function WeekBoard({
           <p className="h2h-you-title">
             <PairingNames match={yours} userId={userId} nameOf={nameOf} onManager={onManager} />
           </p>
-          <p className="h2h-you-meta">{resultLine(yours, duelsFor(duels, yours.id), names)}</p>
+          <p className="h2h-you-meta">{resultLine(yours, yoursDuels, names)}</p>
+          {onWatch && yours.outcome && yoursDuels.length > 0 && (
+            <button type="button" className="h2h-watch" onClick={() => onWatch(yours.id)}>
+              {hasSeenBattles(yours.id) ? 'Watch again' : 'Watch the battles'}
+            </button>
+          )}
         </div>
       )}
       {rest.length > 0 && (
@@ -186,7 +194,8 @@ export default function HeadToHeadCard({
   onManager?: (id: string) => void
 }) {
   const { matches, duels, names } = data
-  const [watching, setWatching] = useState(false)
+  const [watchId, setWatchId] = useState<string | null>(null)
+  const [watchToken, setWatchToken] = useState(0)
   const [chosen, setChosen] = useState<string | null>(null)
   const panelsRef = useRef<HTMLDivElement>(null)
   const weeksRef = useRef<HTMLDivElement>(null)
@@ -230,10 +239,12 @@ export default function HeadToHeadCard({
       const on = !several || panel.dataset.week === selected
       if (on) {
         panel.removeAttribute('hidden')
+        panel.removeAttribute('inert')
         if (several) panel.tabIndex = 0
         else panel.removeAttribute('tabindex')
       } else {
         panel.setAttribute('hidden', 'until-found')
+        panel.setAttribute('inert', '')
         panel.removeAttribute('tabindex')
       }
     })
@@ -253,24 +264,40 @@ export default function HeadToHeadCard({
       const date = panel.dataset.week
       if (!date) return
       root.querySelectorAll<HTMLElement>('[data-week]').forEach((other) => {
-        if (other !== panel) other.setAttribute('hidden', 'until-found')
+        if (other !== panel) {
+          other.setAttribute('hidden', 'until-found')
+          other.setAttribute('inert', '')
+        }
       })
+      panel.removeAttribute('hidden')
+      panel.removeAttribute('inert')
       setChosen(date)
     }
     root.addEventListener('beforematch', onMatch)
     return () => root.removeEventListener('beforematch', onMatch)
   }, [weeks])
 
+  const openWatch = (id: string) => {
+    setWatchId(id)
+    setWatchToken((token) => token + 1)
+  }
+
   useEffect(() => {
     if (!mine?.outcome || mineDuels.length === 0) return
-    if (!hasSeenBattles(mine.id)) setWatching(true)
+    if (!hasSeenBattles(mine.id)) openWatch(mine.id)
   }, [mine?.id, mine?.outcome, mineDuels.length])
 
   if (!matches || matches.length === 0) return null
 
   const nameOf = (id: string) => names.get(id) || 'Manager'
-  const opponentId = mine ? (mine.home_id === userId ? mine.away_id : mine.home_id) : null
-  const opponentName = opponentId ? nameOf(opponentId) : 'the middle'
+  const watched = watchId ? matches.find((match) => match.id === watchId) ?? null : null
+  const watchedDuels = watched ? duelsFor(duels, watched.id) : []
+  const watchedOpponentId = watched ? (watched.home_id === userId ? watched.away_id : watched.home_id) : null
+  const watchedOpponent = watchedOpponentId ? nameOf(watchedOpponentId) : 'the middle'
+  const selectedMatch = matches.find((match) => (
+    match.week_date === selected && (match.home_id === userId || match.away_id === userId)
+  )) ?? null
+  const selectedDuels = selectedMatch ? duelsFor(duels, selectedMatch.id) : []
   const aheadDate = next ? weeks.find((date) => date > next.week_date) ?? null : null
   const aheadMatch = aheadDate
     ? matches.find((match) => match.week_date === aheadDate && (match.home_id === userId || match.away_id === userId)) ?? null
@@ -297,25 +324,26 @@ export default function HeadToHeadCard({
       {mine && (
         <p className="mt-3 text-sm font-medium text-neutral-900">{yourSummary(mine, userId, names, mineDuels)}</p>
       )}
-      {mine && mineDuels.length > 0 && (
-        <button type="button" className="h2h-watch" onClick={() => setWatching(true)}>
-          Watch the battles
-        </button>
-      )}
       {next && (
         <p className="mt-1 text-sm text-neutral-700">{yourSummary(next, userId, names, duelsFor(duels, next.id))}</p>
       )}
-      {mine && mineDuels.length > 0 && (
+      {selectedMatch?.outcome && selectedDuels.length > 0 && (
+        <button type="button" className="h2h-watch" onClick={() => openWatch(selectedMatch.id)}>
+          {hasSeenBattles(selectedMatch.id) ? 'Watch again' : 'Watch the battles'}
+        </button>
+      )}
+      {watched && watchedDuels.length > 0 && (
         <HeadToHeadBattles
-          open={watching}
+          key={`${watched.id}:${watchToken}`}
+          open
           onClose={() => {
-            markBattlesSeen(mine.id)
-            setWatching(false)
+            markBattlesSeen(watched.id)
+            setWatchId(null)
           }}
-          match={mine}
-          duels={mineDuels}
+          match={watched}
+          duels={watchedDuels}
           userId={userId}
-          opponent={opponentName}
+          opponent={watchedOpponent}
         />
       )}
       {several && (
@@ -343,7 +371,14 @@ export default function HeadToHeadCard({
             role={several ? 'tabpanel' : undefined}
             aria-labelledby={several ? `h2h-week-${date}` : undefined}
           >
-            <WeekBoard rows={byWeek.get(date) ?? []} userId={userId} names={names} duels={duels} onManager={onManager} />
+            <WeekBoard
+              rows={byWeek.get(date) ?? []}
+              userId={userId}
+              names={names}
+              duels={duels}
+              onManager={onManager}
+              onWatch={openWatch}
+            />
           </div>
         ))}
       </div>

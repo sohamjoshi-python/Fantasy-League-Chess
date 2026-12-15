@@ -52,7 +52,20 @@ export default function AppDialog({
   useEffect(() => {
     const dialog = dialogRef.current
     if (!dialog) return
-    if (open && !dialog.open) dialog.showModal()
+    if (open && !dialog.open) {
+      try {
+        dialog.showModal()
+      } catch {
+        document.querySelectorAll('dialog[open]').forEach((node) => {
+          if (node !== dialog) (node as HTMLDialogElement).close()
+        })
+        try {
+          dialog.showModal()
+        } catch {
+          dialog.show()
+        }
+      }
+    }
     if (!open && dialog.open) dialog.close()
   }, [open])
 
@@ -85,7 +98,14 @@ export default function AppDialog({
       dialog.removeEventListener('close', handleClose)
       dialog.removeEventListener('pointerdown', onPointerDown)
       dialog.removeEventListener('pointerup', onPointerUp)
-      if (dialog.open) dialog.close()
+      // Strict Mode runs this cleanup and then the effect again on the same
+      // dialog. Closing here fires a close event that arrives after the dialog
+      // has been shown again, which dismisses it immediately. Only close after
+      // the dialog has actually left the page, so a removed modal cannot leave
+      // the rest of the page inert.
+      queueMicrotask(() => {
+        if (!dialog.isConnected && dialog.open) dialog.close()
+      })
     }
   }, [])
 

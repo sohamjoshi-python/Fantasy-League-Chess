@@ -154,6 +154,7 @@ export default function HeadToHeadBattles({
   const [phase, setPhase] = useState<'enter' | 'clash' | 'result'>('enter')
   const [done, setDone] = useState(reduce)
   const [call, setCall] = useState('')
+  const [run, setRun] = useState(0)
   const skipRef = useRef(false)
   const sentence = matchLine(match, duels, userId, opponent)
 
@@ -202,7 +203,7 @@ export default function HeadToHeadBattles({
       cancelled = true
       for (const id of timers) window.clearTimeout(id)
     }
-  }, [open, reduce, duels, match, userId, sentence])
+  }, [open, run, reduce, duels, match, userId, sentence])
 
   function skip() {
     skipRef.current = true
@@ -257,6 +258,11 @@ export default function HeadToHeadBattles({
 
         {!done && (
           <button type="button" className="duel-skip" onClick={skip}>Skip to results</button>
+        )}
+        {done && !reduce && (
+          <button type="button" className="h2h-watch" onClick={() => setRun((value) => value + 1)}>
+            Watch again
+          </button>
         )}
       </div>
     </AppDialog>

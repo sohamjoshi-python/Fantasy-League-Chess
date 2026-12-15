@@ -419,11 +419,13 @@ body:has(.fixed.inset-0.flex):not(:has(dialog:modal)) {
   grid-area: 1 / 1;
 }
 
-.h2h-panel[hidden] {
+.h2h-panel[hidden],
+.h2h-panel[hidden] * {
   pointer-events: none;
 }
 
 .h2h-panel:not([hidden]) {
+  position: relative;
   z-index: 1;
 }
 
@@ -941,6 +943,7 @@ progress.loading-spinner-sm:indeterminate {
   margin-top: 0.75rem;
   background: #1c1917;
   color: #fff;
+  align-self: flex-start;
 }
 
 .h2h-duel-body {
