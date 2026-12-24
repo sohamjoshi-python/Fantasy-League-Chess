@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { getSecretKey } from '../_shared/supabaseKeys.ts'
 import { GENERIC_ERROR, logServerError } from '../_shared/publicError.ts'
-import { denied, identifyCaller } from '../_shared/callerAuth.ts'
+import { denied, identifyCaller, presentedServiceKey } from '../_shared/callerAuth.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -308,10 +308,12 @@ serve(async (req) => {
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!
     const supabaseServiceKey = getSecretKey()
 
-    const supabase = createClient(supabaseUrl, supabaseServiceKey)
-    if ((await identifyCaller(req, supabase)).kind !== 'service') {
+    const admin = createClient(supabaseUrl, supabaseServiceKey)
+    if ((await identifyCaller(req, admin)).kind !== 'service') {
       return denied(corsHeaders)
     }
+    // Use the same service key GitHub already used for ingest/scoring.
+    const supabase = createClient(supabaseUrl, presentedServiceKey(req) || supabaseServiceKey)
 
     let requestBody: unknown = null
     let tuesdayDate = getEasternTuesdayDate()
@@ -340,7 +342,7 @@ serve(async (req) => {
     if (error) {
       logServerError('process-weekly-results', error)
       return new Response(
-        JSON.stringify({ error: GENERIC_ERROR }),
+        JSON.stringify({ error: error.message || GENERIC_ERROR }),
         {
           status: 500,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -715,8 +717,9 @@ serve(async (req) => {
     )
   } catch (error) {
     logServerError('process-weekly-results', error)
+    const message = error instanceof Error ? error.message : GENERIC_ERROR
     return new Response(
-      JSON.stringify({ error: GENERIC_ERROR }),
+      JSON.stringify({ error: message || GENERIC_ERROR }),
       {
         status: 500,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

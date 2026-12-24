@@ -52,6 +52,14 @@ def retry_operation(operation, max_retries=3, delay=1):
             delay *= 2  # Exponential backoff
 
 
+def games_already_ingested(tuesday: date) -> bool:
+    dotted = tuesday.strftime("%Y.%m.%d")
+    response = retry_operation(
+        lambda: supabase.table("games").select("id").eq("date", dotted).limit(1).execute()
+    )
+    return bool(response.data)
+
+
 def score_week_lineups(tuesday: date) -> None:
     """Update lineup totals for this Titled Tuesday (Monday lineups + Tuesday games)."""
     from datetime import timedelta
@@ -345,6 +353,10 @@ def iter_tournament_games(tournament_slug):
 
 def convert(target_date, tournament_slug=None, tournament_slugs=None, discovery_players=None):
     parsed_date = parse_date(target_date)
+    if games_already_ingested(parsed_date):
+        print(f"Games already stored for {parsed_date.isoformat()}; scoring lineups only")
+        score_week_lineups(parsed_date)
+        return True
     if tournament_slug:
         slugs = [tournament_slug]
     elif tournament_slugs:
@@ -561,7 +573,7 @@ def convert(target_date, tournament_slug=None, tournament_slugs=None, discovery_
         print(games_df.info())
         print("\nFirst few rows with potential NaN values:")
         print(games_df.head())
-        return None
+        raise
 
 if __name__ == "__main__":
     from datetime import date as _date
