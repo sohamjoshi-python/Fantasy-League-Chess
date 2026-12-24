@@ -70,7 +70,7 @@
     "picomatch@2": "^2.3.2",
     "picomatch@4": "^4.0.4",
     "postcss": "^8.5.23",
-    "postcss-selector-parser": "^7.1.6",
+    "postcss-selector-parser": "^7.1.8",
     "rollup": "^4.59.0",
     "source-map-js": "^1.2.2",
     "react-router": "^7.18.5",
