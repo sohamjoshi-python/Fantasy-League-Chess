@@ -16,6 +16,8 @@ from sync_tt_career_stats import is_main_titled_tuesday_slug
 
 CHESS_COM_API = "https://api.chess.com/pub"
 API_REQUEST_DELAY = 0.5
+API_RETRY_STATUSES = {403, 429, 500, 502, 503, 504}
+DISCOVERY_RETRY_DELAYS = (15, 45)
 
 MONTH_NAMES = [
     "january", "february", "march", "april", "may", "june",
@@ -29,7 +31,10 @@ url: str = os.getenv("SB_URL")
 key: str = os.getenv("SB_SECRET_KEY") or os.getenv("SB_KEY")
 supabase: Client = create_client(url, key)
 CONTACT_EMAIL = os.getenv("CHESSCOM_CONTACT_EMAIL", "contact@example.com")
-API_HEADERS = {"User-Agent": f"FantasyChess/1.0 ({CONTACT_EMAIL})"}
+API_HEADERS = {
+    "User-Agent": f"FantasyChess/1.0 ({CONTACT_EMAIL})",
+    "Accept": "application/json",
+}
 
 games_df = pd.DataFrame(columns = ["early_late", "date", "white", "black", "result", "white_accuracy", "black_accuracy", "round", "white_points", "black_points"])
 
@@ -91,10 +96,24 @@ def date_slug_fragments(target_date):
 
 
 def api_get(url):
-    time.sleep(API_REQUEST_DELAY)
-    response = requests.get(url, headers=API_HEADERS, timeout=30)
-    response.raise_for_status()
-    return response.json()
+    last_error = None
+    for attempt in range(4):
+        time.sleep(API_REQUEST_DELAY * (attempt + 1))
+        try:
+            response = requests.get(url, headers=API_HEADERS, timeout=30)
+        except requests.RequestException as error:
+            last_error = error
+            continue
+        if response.status_code in API_RETRY_STATUSES:
+            last_error = requests.HTTPError(
+                f"{response.status_code} Client Error for url: {url}",
+                response=response,
+            )
+            time.sleep(2 * (attempt + 1))
+            continue
+        response.raise_for_status()
+        return response.json()
+    raise last_error
 
 
 def _slug_matches_date(slug, fragments):
@@ -102,50 +121,103 @@ def _slug_matches_date(slug, fragments):
     return any(fragment in slug_lower for fragment in fragments)
 
 
+def _slug_from_chesscom_url(url):
+    if not url:
+        return ""
+    return url.rstrip("/").split("/")[-1].lower()
+
+
+def _collect_main_slugs(candidates, fragments):
+    slugs = []
+    seen = set()
+    for candidate in candidates:
+        slug = _slug_from_chesscom_url(candidate)
+        if not slug or slug in seen:
+            continue
+        if not _slug_matches_date(slug, fragments) or not is_main_titled_tuesday_slug(slug):
+            continue
+        seen.add(slug)
+        slugs.append(slug)
+    return slugs
+
+
 def find_slugs_from_titled_tuesdays_page(target_date):
-    """Scrape the official Titled Tuesdays index (most reliable for recent events)."""
+    """Scrape the official Titled Tuesdays index. GitHub-hosted runners often get 403."""
     fragments = date_slug_fragments(target_date)
     response = requests.get(
         "https://www.chess.com/tournament/live/titled-tuesdays",
-        headers=API_HEADERS,
+        headers={
+            "User-Agent": API_HEADERS["User-Agent"],
+            "Accept": "text/html,application/xhtml+xml",
+        },
         timeout=30,
     )
     response.raise_for_status()
-
-    slugs = []
-    seen = set()
-    for match in re.findall(
-        r"/tournament/live/([a-z0-9-]*titled-tuesday[a-z0-9-]*)",
-        response.text,
-        re.IGNORECASE,
-    ):
-        slug = match.lower()
-        if not _slug_matches_date(slug, fragments) or not is_main_titled_tuesday_slug(slug):
-            continue
-        if slug not in seen:
-            seen.add(slug)
-            slugs.append(slug)
-
-    return slugs
+    return _collect_main_slugs(
+        re.findall(
+            r"/tournament/live/([a-z0-9-]*titled-tuesday[a-z0-9-]*)",
+            response.text,
+            re.IGNORECASE,
+        ),
+        fragments,
+    )
 
 
 def find_slugs_from_player_tournaments(target_date, discovery_player):
     fragments = date_slug_fragments(target_date)
     data = api_get(f"{CHESS_COM_API}/player/{discovery_player}/tournaments")
+    candidates = []
+    for section in ("finished", "in_progress", "registered"):
+        for entry in data.get(section, []):
+            candidates.append(entry.get("@id") or "")
+            candidates.append(entry.get("url") or "")
+    return _collect_main_slugs(candidates, fragments)
+
+
+def find_slugs_from_player_games(target_date, discovery_player):
+    """Monthly archives update sooner than the player tournaments list."""
+    fragments = date_slug_fragments(target_date)
+    data = api_get(
+        f"{CHESS_COM_API}/player/{discovery_player}/games/"
+        f"{target_date.year}/{target_date.month:02d}"
+    )
+    candidates = [game.get("tournament") or "" for game in data.get("games", [])]
+    return _collect_main_slugs(candidates, fragments)
+
+
+def _discover_slugs_from_pubapi(target_date, discovery_players):
     slugs = []
     seen = set()
 
-    for section in ("finished", "in_progress", "registered"):
-        for entry in data.get(section, []):
-            api_url = entry.get("@id", "")
-            if not api_url:
-                continue
-            slug = api_url.rstrip("/").split("/")[-1]
-            if not _slug_matches_date(slug, fragments) or not is_main_titled_tuesday_slug(slug):
-                continue
+    def add_slugs(found, source):
+        added = []
+        for slug in found:
             if slug not in seen:
                 seen.add(slug)
                 slugs.append(slug)
+                added.append(slug)
+        if added:
+            print(f"Found Titled Tuesday slug(s) via {source}: {', '.join(added)}")
+
+    for player in discovery_players:
+        try:
+            add_slugs(
+                find_slugs_from_player_tournaments(target_date, player),
+                f"{player} tournaments",
+            )
+        except Exception as e:
+            print(f"Warning: Could not load tournaments for {player}: {e}")
+        if slugs:
+            break
+        try:
+            add_slugs(
+                find_slugs_from_player_games(target_date, player),
+                f"{player} games archive",
+            )
+        except Exception as e:
+            print(f"Warning: Could not load games archive for {player}: {e}")
+        if slugs:
+            break
 
     return slugs
 
@@ -158,31 +230,34 @@ def find_tournament_slugs(target_date, discovery_players=None):
             "nihalsarin",
             "oleksandr_bortnyk",
             "denlaz",
+            "lyonbeast",
+            "firouzja2003",
         ]
 
-    slugs = []
-    seen = set()
-
-    def add_slugs(found):
-        for slug in found:
-            if slug not in seen:
-                seen.add(slug)
-                slugs.append(slug)
+    # PubAPI first: Chess.com often blocks the HTML index from GitHub Actions IPs.
+    slugs = _discover_slugs_from_pubapi(target_date, discovery_players)
+    if slugs:
+        return slugs
 
     try:
-        add_slugs(find_slugs_from_titled_tuesdays_page(target_date))
+        page_slugs = find_slugs_from_titled_tuesdays_page(target_date)
+        if page_slugs:
+            print(f"Found Titled Tuesday slug(s) via Titled Tuesdays page: {', '.join(page_slugs)}")
+            return page_slugs
     except Exception as e:
         print(f"Warning: Could not scrape Titled Tuesdays page: {e}")
 
-    for player in discovery_players:
-        try:
-            add_slugs(find_slugs_from_player_tournaments(target_date, player))
-        except Exception as e:
-            print(f"Warning: Could not load tournaments for {player}: {e}")
+    for delay in DISCOVERY_RETRY_DELAYS:
+        print(
+            f"No Titled Tuesday slug yet for {target_date.isoformat()}; "
+            f"retrying Chess.com PubAPI in {delay}s"
+        )
+        time.sleep(delay)
+        slugs = _discover_slugs_from_pubapi(target_date, discovery_players)
         if slugs:
-            break
+            return slugs
 
-    return slugs
+    return []
 
 
 def _parse_elo_from_header(game, header_key):

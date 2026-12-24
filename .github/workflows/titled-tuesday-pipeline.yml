@@ -4,8 +4,8 @@ on:
   schedule:
     # Tuesday 22:00 UTC (5 PM ET standard / 6 PM ET daylight) — primary ingest + score + email
     - cron: "0 22 * * 2"
-    # Wednesday 06:00 UTC — backup scoring only if Tuesday's ingest was missed.
-    # Do not email from this run. Tuesday already sent the weekly recap.
+    # Wednesday 06:00 UTC — backup scoring if Tuesday already ingested.
+    # If Tuesday missed ingest, this run promotes itself to a full ingest + email.
     - cron: "0 6 * * 3"
   workflow_dispatch:
     inputs:
@@ -74,18 +74,61 @@ jobs:
           echo "tuesday=$TUESDAY" >> "$GITHUB_OUTPUT"
           echo "Run mode: $MODE, target Tuesday: $TUESDAY"
 
-      - name: Install Stockfish
-        if: steps.params.outputs.mode == 'ingest'
-        run: sudo apt-get update && sudo apt-get install -y stockfish
-
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install supabase python-dotenv
 
+      # Wednesday is scoring-only when Tuesday already ingested. If that ingest
+      # missed, promote this run so games, scores, and the weekly email still land.
+      - name: Recover missed ingest
+        id: recover
+        env:
+          MODE: ${{ steps.params.outputs.mode }}
+          TUESDAY: ${{ steps.params.outputs.tuesday }}
+          SB_URL: ${{ secrets.SB_URL }}
+          SB_SECRET_KEY: ${{ secrets.SB_SECRET_KEY }}
+          SB_KEY: ${{ secrets.SB_KEY }}
+        run: |
+          EFFECTIVE_MODE="$MODE"
+          if [ "$MODE" = "backup" ]; then
+            HAS_GAMES=$(python -c "
+          import os
+          from datetime import date
+          from supabase import create_client
+
+          tuesday = date.fromisoformat(os.environ['TUESDAY'])
+          sb = create_client(
+              os.environ['SB_URL'],
+              os.environ.get('SB_SECRET_KEY') or os.environ['SB_KEY'],
+          )
+          dotted = tuesday.strftime('%Y.%m.%d')
+          rows = (
+              sb.table('games')
+              .select('id')
+              .in_('date', [dotted, tuesday.isoformat()])
+              .limit(1)
+              .execute()
+              .data
+              or []
+          )
+          print('1' if rows else '0')
+          ")
+            if [ "$HAS_GAMES" != "1" ]; then
+              EFFECTIVE_MODE="ingest"
+              echo "No games found for $TUESDAY; promoting backup run to ingest"
+            fi
+          fi
+          echo "mode=$EFFECTIVE_MODE" >> "$GITHUB_OUTPUT"
+          echo "Effective run mode: $EFFECTIVE_MODE"
+
+      - name: Install Stockfish
+        if: steps.recover.outputs.mode == 'ingest'
+        run: sudo apt-get update && sudo apt-get install -y stockfish
+
       - name: Ingest & score Titled Tuesday (primary)
-        if: steps.params.outputs.mode == 'ingest'
+        if: steps.recover.outputs.mode == 'ingest'
         env:
           SB_URL: ${{ secrets.SB_URL }}
           SB_SECRET_KEY: ${{ secrets.SB_SECRET_KEY }}
@@ -104,7 +147,7 @@ jobs:
           "
 
       - name: Score lineups via RPC (backup)
-        if: steps.params.outputs.mode == 'backup'
+        if: steps.recover.outputs.mode == 'backup'
         env:
           SB_URL: ${{ secrets.SB_URL }}
           SB_SECRET_KEY: ${{ secrets.SB_SECRET_KEY }}
@@ -128,9 +171,9 @@ jobs:
           print(result)
           "
 
-      # Scheduled Wednesday is scoring-only. Email on Tuesday, and on a manual run.
+      # Email after a successful ingest, including a Wednesday recovery ingest.
       - name: Send weekly results emails
-        if: steps.params.outputs.mode == 'ingest' || github.event_name == 'workflow_dispatch'
+        if: steps.recover.outputs.mode == 'ingest' || github.event_name == 'workflow_dispatch'
         env:
           SB_URL: ${{ secrets.SB_URL }}
           SB_SECRET_KEY: ${{ secrets.SB_SECRET_KEY }}
