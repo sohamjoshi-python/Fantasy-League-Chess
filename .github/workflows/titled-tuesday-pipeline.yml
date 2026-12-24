@@ -11,19 +11,19 @@ on:
     inputs:
       mode:
         description: "Run mode: 'ingest' (full Stockfish ingest + score) or 'backup' (RPC re-score only)"
-        required: true
+        required: false
         default: "ingest"
         type: choice
         options:
           - "ingest"
           - "backup"
       test_email:
-        description: "Email recipient for manual test runs"
-        required: true
+        description: "Optional test recipient. Leave blank to email all eligible users."
+        required: false
         default: ""
       send_all:
         description: "Send to all eligible users instead of only test_email"
-        required: true
+        required: false
         default: "false"
         type: choice
         options:
