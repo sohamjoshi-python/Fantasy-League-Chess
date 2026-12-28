@@ -4,9 +4,27 @@
 // variables are auto-injected by the platform and stay as a fallback until the
 // legacy keys are disabled in the dashboard.
 
+function firstSecretKeyFromBundle(): string {
+  const bundle = Deno.env.get("SUPABASE_SECRET_KEYS")
+  if (!bundle) return ""
+  try {
+    const parsed = JSON.parse(bundle)
+    const values = Array.isArray(parsed) ? parsed : Object.values(parsed ?? {})
+    for (const value of values) {
+      if (typeof value === "string" && value.trim()) return value.trim()
+    }
+  } catch {
+    const first = bundle.split(",").map((value) => value.trim()).find(Boolean)
+    if (first) return first
+  }
+  return ""
+}
+
 export function getSecretKey(): string {
   const key =
-    Deno.env.get("SB_SECRET_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")
+    Deno.env.get("SB_SECRET_KEY") ||
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ||
+    firstSecretKeyFromBundle()
   if (!key) {
     throw new Error(
       "Missing SB_SECRET_KEY (set it with: supabase secrets set SB_SECRET_KEY=sb_secret_...)"

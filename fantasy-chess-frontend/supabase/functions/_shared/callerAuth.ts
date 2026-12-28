@@ -36,6 +36,15 @@ function presentedKeys(req: Request): string[] {
   return [bearer, apikey].filter((value) => value.length > 0)
 }
 
+/** Service key the caller already authenticated with, if any. */
+export function presentedServiceKey(req: Request): string {
+  const keys = serviceKeys()
+  for (const value of presentedKeys(req)) {
+    if (keys.some((key) => sameSecret(value, key))) return value
+  }
+  return ''
+}
+
 /** The database trigger posts the public anon key. That key is not a user session. */
 export function isPublishableRequest(req: Request): boolean {
   const presented = presentedKeys(req)

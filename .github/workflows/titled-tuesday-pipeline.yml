@@ -4,26 +4,27 @@ on:
   schedule:
     # Tuesday 22:00 UTC (5 PM ET standard / 6 PM ET daylight) — primary ingest + score + email
     - cron: "0 22 * * 2"
-    # Wednesday 06:00 UTC — backup scoring only if Tuesday's ingest was missed.
-    # Do not email from this run. Tuesday already sent the weekly recap.
+    # Wednesday 06:00 UTC — backup scoring if Tuesday already ingested.
+    # If Tuesday missed ingest, this run promotes itself to a full ingest + email.
     - cron: "0 6 * * 3"
   workflow_dispatch:
     inputs:
       mode:
-        description: "Run mode: 'ingest' (full Stockfish ingest + score) or 'backup' (RPC re-score only)"
-        required: true
+        description: "Run mode: 'ingest' (full Stockfish ingest + score), 'finish' (skip ingest if games exist), or 'backup' (RPC re-score only)"
+        required: false
         default: "ingest"
         type: choice
         options:
           - "ingest"
+          - "finish"
           - "backup"
       test_email:
-        description: "Email recipient for manual test runs"
-        required: true
+        description: "Optional test recipient. Leave blank to email all eligible users."
+        required: false
         default: ""
       send_all:
         description: "Send to all eligible users instead of only test_email"
-        required: true
+        required: false
         default: "false"
         type: choice
         options:
@@ -74,18 +75,65 @@ jobs:
           echo "tuesday=$TUESDAY" >> "$GITHUB_OUTPUT"
           echo "Run mode: $MODE, target Tuesday: $TUESDAY"
 
-      - name: Install Stockfish
-        if: steps.params.outputs.mode == 'ingest'
-        run: sudo apt-get update && sudo apt-get install -y stockfish
-
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install supabase python-dotenv
 
+      # Wednesday is scoring-only when Tuesday already ingested. If that ingest
+      # missed, promote this run so games, scores, and the weekly email still land.
+      - name: Recover missed ingest
+        id: recover
+        env:
+          MODE: ${{ steps.params.outputs.mode }}
+          TUESDAY: ${{ steps.params.outputs.tuesday }}
+          SB_URL: ${{ secrets.SB_URL }}
+          SB_SECRET_KEY: ${{ secrets.SB_SECRET_KEY }}
+          SB_KEY: ${{ secrets.SB_KEY }}
+        run: |
+          HAS_GAMES=$(python -c "
+          import os
+          from datetime import date
+          from supabase import create_client
+
+          tuesday = date.fromisoformat(os.environ['TUESDAY'])
+          sb = create_client(
+              os.environ['SB_URL'],
+              os.environ.get('SB_SECRET_KEY') or os.environ['SB_KEY'],
+          )
+          dotted = tuesday.strftime('%Y.%m.%d')
+          rows = (
+              sb.table('games')
+              .select('id')
+              .in_('date', [dotted, tuesday.isoformat()])
+              .limit(1)
+              .execute()
+              .data
+              or []
+          )
+          print('1' if rows else '0')
+          ")
+          EFFECTIVE_MODE="$MODE"
+          if [ "$HAS_GAMES" = "1" ] && [ "$MODE" != "backup" ]; then
+            EFFECTIVE_MODE="finish"
+            echo "Games already stored for $TUESDAY; skipping Stockfish ingest"
+          elif [ "$MODE" = "backup" ] && [ "$HAS_GAMES" != "1" ]; then
+            EFFECTIVE_MODE="ingest"
+            echo "No games found for $TUESDAY; promoting backup run to ingest"
+          elif [ "$MODE" = "finish" ] && [ "$HAS_GAMES" != "1" ]; then
+            EFFECTIVE_MODE="ingest"
+            echo "No games found for $TUESDAY; finish requested but ingest is still needed"
+          fi
+          echo "mode=$EFFECTIVE_MODE" >> "$GITHUB_OUTPUT"
+          echo "Effective run mode: $EFFECTIVE_MODE"
+
+      - name: Install Stockfish
+        if: steps.recover.outputs.mode == 'ingest'
+        run: sudo apt-get update && sudo apt-get install -y stockfish
+
       - name: Ingest & score Titled Tuesday (primary)
-        if: steps.params.outputs.mode == 'ingest'
+        if: steps.recover.outputs.mode == 'ingest'
         env:
           SB_URL: ${{ secrets.SB_URL }}
           SB_SECRET_KEY: ${{ secrets.SB_SECRET_KEY }}
@@ -100,11 +148,13 @@ jobs:
 
           tuesday = date.fromisoformat(os.environ['TUESDAY'])
           print('Ingesting and scoring Titled Tuesday:', tuesday)
-          convert(tuesday)
+          result = convert(tuesday)
+          if result is None:
+              raise SystemExit('Titled Tuesday ingest failed')
           "
 
       - name: Score lineups via RPC (backup)
-        if: steps.params.outputs.mode == 'backup'
+        if: steps.recover.outputs.mode == 'backup' || steps.recover.outputs.mode == 'finish'
         env:
           SB_URL: ${{ secrets.SB_URL }}
           SB_SECRET_KEY: ${{ secrets.SB_SECRET_KEY }}
@@ -122,15 +172,14 @@ jobs:
               os.environ.get('SB_SECRET_KEY') or os.environ['SB_KEY'],
           )
           tuesday = date.fromisoformat(os.environ['TUESDAY'])
-          print('Backup scoring for Titled Tuesday', tuesday.isoformat())
+          print('Scoring lineups for Titled Tuesday', tuesday.isoformat())
           ensure_scoring_lineups(sb, tuesday)
           result = sb.rpc('process_weekly_results', {'week_date': tuesday.isoformat()}).execute()
           print(result)
           "
 
-      # Scheduled Wednesday is scoring-only. Email on Tuesday, and on a manual run.
+      # The function skips addresses that already received this week's recap.
       - name: Send weekly results emails
-        if: steps.params.outputs.mode == 'ingest' || github.event_name == 'workflow_dispatch'
         env:
           SB_URL: ${{ secrets.SB_URL }}
           SB_SECRET_KEY: ${{ secrets.SB_SECRET_KEY }}
@@ -155,12 +204,20 @@ jobs:
           print(json.dumps(payload))
           ")
           echo "Request payload: $WEEK_JSON"
-          curl -sf -X POST \
+          RESPONSE=$(curl -sS -w "\n%{http_code}" -X POST \
             -H "Authorization: Bearer $KEY" \
             -H "apikey: $KEY" \
             -H "Content-Type: application/json" \
             -d "$WEEK_JSON" \
-            "${SB_URL%/}/functions/v1/process-weekly-results"
+            "${SB_URL%/}/functions/v1/process-weekly-results")
+          HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
+          BODY=$(echo "$RESPONSE" | sed '$d')
+          echo "Response status: $HTTP_CODE"
+          echo "Response body: $BODY"
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "Weekly results email request failed"
+            exit 1
+          fi
 
       # Career totals and per-event places from Chess.com for everyone who played this week.
       # Runs on Wednesday too, so a late session that was still in progress on Tuesday is picked up.
