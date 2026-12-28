@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { CHESS_PLAYER_COLUMNS, supabase } from '../lib/supabase';
 import { publicErrorMessage } from '../lib/publicError';
+import { isAppBackgrounded, useAppResumeGeneration } from '../lib/appLifecycle';
 import { ChessPlayer } from '../types';
 
 interface MarketplaceData {
@@ -73,6 +74,7 @@ async function fetchPlayerPage(page: number, pageSize = 1000): Promise<ChessPlay
 }
 
 export function useMarketplaceData(leagueId: string, userId: string | undefined, enabled = true) {
+  const resumeGeneration = useAppResumeGeneration();
   const [data, setData] = useState<MarketplaceData>({
     allPlayers: [],
     availablePlayers: [],
@@ -306,7 +308,7 @@ export function useMarketplaceData(leagueId: string, userId: string | undefined,
   }, [loadData]);
 
   useEffect(() => {
-    if (!leagueId) return;
+    if (!leagueId || isAppBackgrounded()) return;
 
     const channel = supabase
       .channel(`marketplace-teams-${leagueId}`)
@@ -336,7 +338,7 @@ export function useMarketplaceData(leagueId: string, userId: string | undefined,
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [leagueId, refreshAvailablePlayers]);
+  }, [leagueId, refreshAvailablePlayers, resumeGeneration]);
 
   return {
     ...data,

@@ -40,6 +40,7 @@ import PlayerDetailModal from '../components/PlayerDetailModal';
 import WeeklyRecapShare from '../components/WeeklyRecapShare';
 import { ButtonSpinner, LeaguePageSkeleton, PointBreakdownSkeleton, SkeletonBlock } from '../components/ui/LoadingSpinner';
 import { useReleaseBoot } from '../lib/bootScreen';
+import { isAppBackgrounded, useAppResumeGeneration } from '../lib/appLifecycle';
 import { readView, writeView } from '../lib/viewCache';
 import { leagueJoinUrl } from '../lib/leagueJoinLink'
 import HeadToHeadCard from '../components/HeadToHeadCard'
@@ -576,6 +577,7 @@ const LeaguePage: React.FC = () => {
   const [savingLineup, setSavingLineup] = useState(false)
   const waitingForHeadToHead = Boolean(user) && !headToHeadReady
   useReleaseBoot(!initialLoading && !authLoading && !waitingForHeadToHead)
+  const resumeGeneration = useAppResumeGeneration()
 
   useEffect(() => {
     if (authLoading) return
@@ -643,8 +645,9 @@ const LeaguePage: React.FC = () => {
       refreshExtrasRef.current()
     }
     document.addEventListener('visibilitychange', onVisible)
+    if (resumeGeneration > 0) onVisible()
     return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [])
+  }, [resumeGeneration])
 
   const refreshWeeks = async (background: boolean) => {
     if (!league || !user) {
@@ -795,7 +798,7 @@ const LeaguePage: React.FC = () => {
   }, [leagueId, user?.id])
 
   useEffect(() => {
-    if (!leagueId || !user) return
+    if (!leagueId || !user || isAppBackgrounded()) return
 
     const channel = supabase
       .channel(`league-roster-${leagueId}-${user.id}`)
@@ -825,7 +828,7 @@ const LeaguePage: React.FC = () => {
     return () => {
       supabase.removeChannel(channel)
     }
-  }, [leagueId, user?.id])
+  }, [leagueId, user?.id, resumeGeneration])
 
   useEffect(() => {
     if (isEditingLineup && !isLineupChangeAllowed()) {

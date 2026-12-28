@@ -16,6 +16,7 @@ import { addDaysToYmd, getOpenLineupMonday, getWeekStartMonday, leagueSeasonHasE
 import { publicErrorMessage } from '../lib/publicError';
 import { keepIfSame } from '../lib/keepIfSame';
 import { readView, writeView } from '../lib/viewCache';
+import { isAppBackgrounded, useAppResumeGeneration } from '../lib/appLifecycle';
 
 interface MarketplaceProps {
   leagueId: string;
@@ -118,6 +119,7 @@ type MarketplaceCache = {
 
 export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps) {
   const { user } = useAuth();
+  const resumeGeneration = useAppResumeGeneration();
   const marketKey = user ? `${user.id}:market:${leagueId}` : null
   const cachedMarket = marketKey ? readView<MarketplaceCache>(marketKey) : null
   const [league, setLeague] = useState<League | null>(cachedMarket?.league ?? null);
@@ -245,7 +247,7 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
 
   // Load owned player IDs when league changes, and keep them fresh if another manager buys.
   useEffect(() => {
-    if (!leagueId) return;
+    if (!leagueId || isAppBackgrounded()) return;
 
     getOwnedPlayerIds();
 
@@ -270,7 +272,7 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [leagueId, getOwnedPlayerIds]);
+  }, [leagueId, getOwnedPlayerIds, resumeGeneration]);
 
   const loadPlayerTradeStatus = async () => {
     try {
@@ -595,14 +597,14 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
 
   // Load trade notifications on component mount
   useEffect(() => {
-    if (user?.id && leagueId) {
+    if (user?.id && leagueId && !isAppBackgrounded()) {
       loadTradeNotifications();
       
       // Poll for new notifications every 30 seconds
       const interval = setInterval(loadTradeNotifications, 30000);
       return () => clearInterval(interval);
     }
-  }, [user?.id, leagueId]);
+  }, [user?.id, leagueId, resumeGeneration]);
 
   const getTransactionColor = (amount: number) => {
     return amount > 0 ? 'text-green-600' : 'text-red-600';

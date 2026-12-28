@@ -16,6 +16,7 @@ import { keepIfSame } from '../lib/keepIfSame'
 import { formatCalendarDate } from '../lib/leagueStatus'
 import { readView, startLeaguesQuery, writeView } from '../lib/viewCache'
 import { useReleaseBoot } from '../lib/bootScreen'
+import { useAppResumeGeneration } from '../lib/appLifecycle'
 
 interface DashboardCache {
   activeLeagues: League[]
@@ -74,6 +75,7 @@ const Dashboard: React.FC = () => {
   const loadGeneration = React.useRef(0);
   const lastLoadedBreakdownKey = React.useRef('');
   useReleaseBoot(!initialLoading)
+  const resumeGeneration = useAppResumeGeneration()
 
   useEffect(() => {
     if (user) {
@@ -95,8 +97,9 @@ const Dashboard: React.FC = () => {
       refreshExtrasRef.current()
     }
     document.addEventListener('visibilitychange', onVisible)
+    if (resumeGeneration > 0) onVisible()
     return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [])
+  }, [resumeGeneration])
 
   const refreshWeeks = async (background: boolean) => {
     if (!currentLeague || !user) {

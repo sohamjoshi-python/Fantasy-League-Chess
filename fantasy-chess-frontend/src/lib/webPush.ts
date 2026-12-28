@@ -110,6 +110,10 @@ export async function showInboxAlert(alert: {
   tag?: string
 }): Promise<void> {
   if (!canUseWebPush() || Notification.permission !== 'granted') return
+  // Background alerts come from the push service worker. A hidden page should
+  // not post another notification or keep the PWA active.
+  const { isAppBackgrounded } = await import('./appLifecycle')
+  if (isAppBackgrounded()) return
   const registration = await navigator.serviceWorker.ready.catch(() => null)
   if (!registration) return
   const options: NotificationOptions & { renotify?: boolean } = {

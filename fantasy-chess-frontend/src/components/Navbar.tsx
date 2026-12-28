@@ -6,6 +6,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { ArrowLeft, LogIn, UserPlus, HelpCircle, Bell, Menu, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { showInboxAlert } from '../lib/webPush'
+import { isAppBackgrounded, useAppResumeGeneration } from '../lib/appLifecycle'
 import { inboxCacheKey, prefetchInbox, prefetchUser, readView, type InboxCache } from '../lib/viewCache'
 import type { User as ProfileUser } from '../types'
 import Inbox from './Inbox'
@@ -16,6 +17,7 @@ import { publicErrorMessage } from '../lib/publicError';
 
 const Navbar: React.FC = () => {
   const { user, signOut } = useAuth();
+  const resumeGeneration = useAppResumeGeneration();
   const navigate = useNavigate();
   const location = useLocation();
   const isTutorial = location.pathname === '/tutorial';
@@ -70,8 +72,8 @@ const Navbar: React.FC = () => {
   }, [user?.id])
 
   useEffect(() => {
-    if (!user) {
-      setUnreadCount(0)
+    if (!user || isAppBackgrounded()) {
+      if (!user) setUnreadCount(0)
       return
     }
     const cached = readView<InboxCache>(inboxCacheKey(user.id))
@@ -138,7 +140,7 @@ const Navbar: React.FC = () => {
       document.removeEventListener('visibilitychange', onVisible)
       supabase.removeChannel(channel);
     };
-  }, [user?.id]);
+  }, [user?.id, resumeGeneration]);
 
   useEffect(() => {
     setShowMobileMenu(false);

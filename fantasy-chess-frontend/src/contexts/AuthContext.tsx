@@ -3,6 +3,7 @@ import { User } from '@supabase/supabase-js'
 import { supabase, supabaseAuthReady } from '../lib/supabase'
 import { consumeAuthRedirect } from '../lib/consumeAuthRedirect'
 import { keepPushAlive, replayMissedInboxPush } from '../lib/webPush'
+import { isAppBackgrounded, useAppResumeGeneration } from '../lib/appLifecycle'
 import { clearUserViews, warmAccount } from '../lib/viewCache'
 import { sendWelcomeEmail } from '../lib/resend-email'
 import { ACCOUNT_EXISTS_MESSAGE, isAccountExistsError } from '../lib/authErrors'
@@ -206,11 +207,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [])
 
+  const resumeGeneration = useAppResumeGeneration()
+
   useEffect(() => {
-    if (!user) return
+    if (!user || isAppBackgrounded()) return
     let stopped = false
     const beat = () => {
-      if (stopped || document.visibilityState === 'hidden') return
+      if (stopped || isAppBackgrounded()) return
       supabase.rpc('touch_last_active').then(() => undefined, () => undefined)
     }
     beat()
@@ -222,7 +225,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       window.clearInterval(interval)
       document.removeEventListener('visibilitychange', beat)
     }
-  }, [user])
+  }, [user, resumeGeneration])
 
   const signIn = async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password })

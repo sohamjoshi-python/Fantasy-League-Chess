@@ -25,6 +25,7 @@ import { calculatePlayerPrice } from '../types/coin-system';
 import { publicErrorMessage } from '../lib/publicError';
 import { notifyMarketplaceStartedIfNeeded, notifyMarketplaceTurnIfNeeded } from '../lib/marketplaceTurnEmail';
 import { useMarketplaceData } from '../hooks/useMarketplaceData';
+import { isAppBackgrounded, useAppResumeGeneration } from '../lib/appLifecycle';
 import { useDebounce } from '../hooks/useDebounce';
 import { ButtonSpinner, LoadingSpinner } from './ui/LoadingSpinner';
 import PlayerCard from './PlayerCard';
@@ -75,6 +76,7 @@ async function orderParticipantsWithBotsLast(participants: string[]): Promise<st
 
 export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMarketplaceProps) {
   const { user } = useAuth();
+  const resumeGeneration = useAppResumeGeneration();
   const [currentTurn, setCurrentTurn] = useState<CurrentMarketplaceTurn | null>(null);
   const [turnHistory, setTurnHistory] = useState<MarketplaceTurn[]>([]);
   const [selectedPlayer, setSelectedPlayer] = useState<ChessPlayer | null>(null);
@@ -302,6 +304,7 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
       setTurnMsRemaining(null);
       return;
     }
+    if (isAppBackgrounded()) return;
 
     skipFailedRef.current = false;
     const tick = () => {
@@ -326,6 +329,7 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
     league?.marketplace_turn_started_at,
     league?.current_marketplace_turn,
     fiveMinuteIdsVersion,
+    resumeGeneration,
   ]);
 
   useEffect(() => {
@@ -697,11 +701,12 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
 
   useEffect(() => {
     if (league.marketplace_started || !league.marketplace_scheduled_at) return;
+    if (isAppBackgrounded()) return;
     const scheduledFor = league.marketplace_scheduled_at;
     let timer = 0;
     let stopped = false;
     const waitForScheduledDraft = () => {
-      if (stopped) return;
+      if (stopped || isAppBackgrounded()) return;
       const scheduledAt = new Date(scheduledFor).getTime();
       if (Number.isNaN(scheduledAt)) return;
       const delay = scheduledAt - Date.now();
@@ -718,7 +723,7 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, [league.id, league.marketplace_started, league.marketplace_scheduled_at, league.member_ids?.length]);
+  }, [league.id, league.marketplace_started, league.marketplace_scheduled_at, league.member_ids?.length, resumeGeneration]);
 
   const saveSchedule = async (dateYmd: string | null) => {
     if (!isOwner || !user) return;

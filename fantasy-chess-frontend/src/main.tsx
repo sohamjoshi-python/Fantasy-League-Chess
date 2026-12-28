@@ -5,6 +5,9 @@ import './index.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from './contexts/AuthContext';
 import { isSupabaseConfigured } from './lib/supabase';
+import { installAppLifecycle } from './lib/appLifecycle';
+
+installAppLifecycle();
 
 if ('serviceWorker' in navigator && (import.meta.env.PROD || window.matchMedia('(display-mode: standalone)').matches)) {
   const registerWorker = () => navigator.serviceWorker.register('/sw.js').catch(() => undefined)

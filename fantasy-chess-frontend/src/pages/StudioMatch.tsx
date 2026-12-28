@@ -34,6 +34,7 @@ import {
 import type { ChessPlayer } from '../types'
 import { supabase } from '../lib/supabase'
 import { useReleaseBoot } from '../lib/bootScreen'
+import { isAppBackgrounded, useAppResumeGeneration } from '../lib/appLifecycle'
 
 function playerById(players: ChessPlayer[], id: string | null | undefined) {
   if (!id) return null
@@ -155,6 +156,7 @@ export default function StudioMatch() {
   const { code = '' } = useParams()
   const navigate = useNavigate()
   const { user, loading: authLoading } = useAuth()
+  const resumeGeneration = useAppResumeGeneration()
   const timerLabelId = useId()
   const bidHintId = useId()
   const copyTipId = useId()
@@ -180,9 +182,10 @@ export default function StudioMatch() {
   useEffect(() => installStudioNoIndex(), [])
 
   useEffect(() => {
+    if (isAppBackgrounded()) return
     const timer = window.setInterval(() => setNow(Date.now()), 100)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [resumeGeneration])
 
   useEffect(() => {
     if (authLoading || !validCode) return
@@ -233,7 +236,7 @@ export default function StudioMatch() {
   }, [game])
 
   useEffect(() => {
-    if (!game?.id) return
+    if (!game?.id || isAppBackgrounded()) return
     const refresh = () => {
       studioJoinGame(game.code).then(setGame).catch(() => {})
     }
@@ -252,7 +255,7 @@ export default function StudioMatch() {
       if (channel) supabase.removeChannel(channel)
       window.clearInterval(poll)
     }
-  }, [game?.id, game?.code, user?.id])
+  }, [game?.id, game?.code, user?.id, resumeGeneration])
 
   const msLeft = remainingMs(game?.phase_ends_at || null, now)
   const secondsLeft = Math.ceil(msLeft / 1000)

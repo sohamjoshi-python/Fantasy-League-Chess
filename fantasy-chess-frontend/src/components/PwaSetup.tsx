@@ -49,11 +49,14 @@ export default function PwaSetup() {
     const onVisible = () => {
       if (document.visibilityState === 'visible') sync()
     }
-    window.addEventListener('pageshow', sync)
+    const onShow = () => {
+      if (document.visibilityState === 'visible') sync()
+    }
+    window.addEventListener('pageshow', onShow)
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       cancelled = true
-      window.removeEventListener('pageshow', sync)
+      window.removeEventListener('pageshow', onShow)
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [user?.id])
