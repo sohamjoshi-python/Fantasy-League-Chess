@@ -56,6 +56,17 @@ const Profile: React.FC<ProfileProps> = ({ showOnlyShop = false, onCloseShop }) 
     }
   }, [user])
 
+  // Keeps the gem count current when the daily bonus is collected on this page.
+  useEffect(() => {
+    if (!user?.id) return
+    const onProfile = () => {
+      const next = readView<User>(`${user.id}:profile`)
+      if (next) setProfile(next)
+    }
+    window.addEventListener('flc-profile', onProfile)
+    return () => window.removeEventListener('flc-profile', onProfile)
+  }, [user?.id])
+
   const loadProfile = async ({ silent = false }: { silent?: boolean } = {}) => {
     if (!user?.id) return
     if (!silent && !readView(`${user.id}:profile`)) setLoading(true)

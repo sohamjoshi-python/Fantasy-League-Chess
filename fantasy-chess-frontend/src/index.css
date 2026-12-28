@@ -930,6 +930,89 @@ progress.loading-spinner-sm:indeterminate {
   to { --arc-start: 360deg; --arc-end: 363deg; }
 }
 
+/* Bottom of the screen: the daily gem button sits above the install and notification card. */
+.bottom-dock {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-inline: 0.75rem;
+  padding-block-end: max(0.75rem, var(--safe-bottom));
+  pointer-events: none;
+}
+
+.daily-gems {
+  inline-size: min(22rem, calc(100% - 1.5rem));
+}
+
+.daily-gems-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2rem 1.5rem 1rem;
+  text-align: center;
+}
+
+.daily-gems-art {
+  inline-size: 5.5rem;
+  margin-block-end: 0.75rem;
+  filter: drop-shadow(0 10px 14px rgb(53 99 224 / 0.3));
+}
+
+.daily-gems-pill {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-end;
+  gap: 0.5rem;
+  min-block-size: 2.75rem;
+  padding-inline: 0.9rem 1.1rem;
+  border: 2px solid var(--gold);
+  border-radius: 999px;
+  color: #111827;
+  font-size: 0.9rem;
+  font-weight: 600;
+  box-shadow: 0 8px 20px rgb(15 23 42 / 0.16);
+}
+
+/* Wide enough for the button to sit beside the card, in the corner. */
+@media (min-width: 900px) {
+  .daily-gems-pill {
+    position: absolute;
+    inset-inline-end: 1.5rem;
+    inset-block-end: 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-dialog[open] .daily-gems-art {
+    animation: daily-gems-in 420ms var(--ease-out) 80ms both;
+  }
+
+  .app-dialog[open] .daily-gems-art.is-claimed {
+    animation: daily-gems-pop 420ms var(--ease-out);
+  }
+
+  .daily-gems-pill {
+    animation: daily-gems-pill-in 280ms var(--ease-out);
+  }
+}
+
+@keyframes daily-gems-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.9); }
+}
+
+@keyframes daily-gems-pop {
+  35% { transform: translateY(-6px) scale(1.12); }
+}
+
+@keyframes daily-gems-pill-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.96); }
+}
+
 .h2h-watch,
 .duel-close,
 .duel-skip {

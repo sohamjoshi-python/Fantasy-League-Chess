@@ -10,6 +10,7 @@ import Navbar from './components/Navbar'
 import NewUserRedirect from './components/NewUserRedirect'
 import Footer from './components/Footer';
 import PwaSetup from './components/PwaSetup';
+import DailyGemBonus from './components/DailyGemBonus';
 import PwaLinkCapture from './components/PwaLinkCapture';
 import AuthRedirect from './components/AuthRedirect';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -160,7 +161,10 @@ function App() {
           </Suspense>
         </main>
         <Footer />
-        <PwaSetup />
+        <div className="bottom-dock">
+          <DailyGemBonus />
+          <PwaSetup />
+        </div>
       </div>
       <Analytics />
       <SpeedInsights />

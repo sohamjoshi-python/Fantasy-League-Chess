@@ -638,7 +638,7 @@ const Help: React.FC<HelpProps> = ({ variant }) => {
           <div className="space-y-4">
             <div>
               <h3 className="font-semibold text-neutral-900">How do I get gems and coins?</h3>
-              <p className="text-neutral-700">New users start with 1000 gems for buy-ins, avatars, and prizes. Inside a league you get 100 coins at draft, then 50 coins every week to trade.</p>
+              <p className="text-neutral-700">New users start with 1,000 gems for buy-ins, avatars, and prizes. You can also collect 5 free gems each day you visit; the day resets at midnight Pacific. Inside a league you get 100 coins at draft, then 50 coins every week to trade.</p>
             </div>
             <div>
               <h3 className="font-semibold text-neutral-900">What happens if I don't set a lineup?</h3>

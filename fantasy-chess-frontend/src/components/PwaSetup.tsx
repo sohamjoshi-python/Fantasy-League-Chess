@@ -108,7 +108,7 @@ export default function PwaSetup() {
   }
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] pointer-events-none">
+    <div className="pointer-events-none">
       <div className="app-material pointer-events-auto mx-auto max-w-lg rounded-xl border-2 border-gold p-4 shadow-2xl">
         {showInstall && (
           <div className={showReminder ? 'mb-4' : ''}>
