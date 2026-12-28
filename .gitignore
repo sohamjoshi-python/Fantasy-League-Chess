@@ -36,6 +36,10 @@ env/
 pgn_archive/
 analyze_titled_tuesday.py
 
+# Local player activity report (output lists usernames)
+user_activity_report.py
+user_activity_report/
+
 # Local one-off email scripts
 fantasy-chess-frontend/scripts/send-password-reset-fix-email.js
 fantasy-chess-frontend/scripts/send-comeback-question-email.js

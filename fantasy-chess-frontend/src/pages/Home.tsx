@@ -118,6 +118,7 @@ const Home: React.FC = () => {
               <p className="mb-4 text-neutral-700">Every week, league members receive <strong>50 coins</strong> to buy, sell, and trade players.</p>
               <ul className="space-y-2 text-neutral-700">
                 <li>• 100 coins at the start of the draft</li>
+                <li>• 20 more coins each week you win your head-to-head</li>
                 <li>• Buy and sell players in the marketplace</li>
                 <li>• Leftover draft coins carry into weekly trading</li>
               </ul>
@@ -179,7 +180,7 @@ const Home: React.FC = () => {
             <Coins className="w-8 h-8 text-gold" />
             <div>
               <h4 className="font-semibold text-base mb-1 text-neutral-900">Weekly Rewards</h4>
-              <p className="text-neutral-700 text-sm">Earn 50 coins every week inside each league.</p>
+              <p className="text-neutral-700 text-sm">Earn 50 coins every week inside each league, plus 20 for a head-to-head win.</p>
             </div>
           </div>
         </div>

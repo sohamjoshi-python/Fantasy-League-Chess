@@ -35,7 +35,7 @@ Expected score uses the standard Elo formula. Average Centipawn Loss (ACL) is en
 Gems (account) and coins (inside a league) are separate.
 
 - Gems: join or create leagues, buy avatars, collect prizes and rank bonuses. Signup grant is 1,000 gems.
-- Coins: 100 at the start of the draft, then 50 every week to buy, sell, and trade. Leftover draft coins carry into the regular marketplace.
+- Coins: 100 at the start of the draft, then 50 every week to buy, sell, and trade, plus 20 for winning that week's head-to-head matchup. Leftover draft coins carry into the regular marketplace.
 
 End-of-league gem bonuses on top of the prize pool: 1st 50, 2nd 40, 3rd 30, 4th 20, 5th+ 10.
 

@@ -148,7 +148,7 @@ const Help: React.FC<HelpProps> = ({ variant }) => {
             </div>
             <div>
               <h3 className="font-semibold mb-2 text-neutral-900">Coins (🪙) — inside a league</h3>
-              <p className="text-sm mb-2 text-neutral-700">Everyone starts the draft with 100 coins. You also get <strong>50 coins</strong> each week to buy, sell, and trade players.</p>
+              <p className="text-sm mb-2 text-neutral-700">Everyone starts the draft with 100 coins. You also get <strong>50 coins</strong> each week to buy, sell, and trade players, plus <strong>20 coins</strong> any week you win your head-to-head matchup.</p>
               <p className="text-sm mb-2 text-neutral-700">End-of-league gem bonuses:</p>
               <ul className="text-sm mt-2 space-y-1 text-neutral-700">
                 <li>• <strong>1st Place:</strong> 50 bonus gems</li>
@@ -460,6 +460,7 @@ const Help: React.FC<HelpProps> = ({ variant }) => {
                     <ul className="text-sm text-green-800 space-y-1">
                       <li>• 100 coins at the start of the draft</li>
                       <li>• 50 more coins every week to buy, sell, and trade</li>
+                      <li>• 20 more for winning your weekly head-to-head. Your starters face your opponent's in rating order, and whoever wins more of those battles gets the coins. A tie pays nothing.</li>
                       <li>• Leftover draft coins stay available in the regular marketplace</li>
                     </ul>
                   </div>
@@ -638,7 +639,7 @@ const Help: React.FC<HelpProps> = ({ variant }) => {
           <div className="space-y-4">
             <div>
               <h3 className="font-semibold text-neutral-900">How do I get gems and coins?</h3>
-              <p className="text-neutral-700">New users start with 1,000 gems for buy-ins, avatars, and prizes. You can also collect 5 free gems each day you visit; the day resets at midnight Pacific. Inside a league you get 100 coins at draft, then 50 coins every week to trade.</p>
+              <p className="text-neutral-700">New users start with 1,000 gems for buy-ins, avatars, and prizes. You can also collect 5 free gems each day you visit; the day resets at midnight Pacific. Inside a league you get 100 coins at draft, then 50 coins every week to trade, plus 20 more whenever you win your weekly head-to-head.</p>
             </div>
             <div>
               <h3 className="font-semibold text-neutral-900">What happens if I don't set a lineup?</h3>
