@@ -22,6 +22,16 @@ function mailboxOnOurDomain(value: unknown): { display: string; email: string } 
   if (!/^[a-z0-9._%+-]+@fantasyleaguechess\.com$/.test(email)) return null;
   return { display: trimmed, email };
 }
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
 const WELCOME_LIMIT_PER_30_DAYS = 3;
 const FEEDBACK_LIMIT_PER_USER_PER_HOUR = 5;
 const ANONYMOUS_FEEDBACK_LIMIT_PER_DAY = 20;
@@ -89,9 +99,10 @@ serve(async (req) => {
         }
         kind = 'feedback';
         to = FEEDBACK_INBOX;
-        subject = String(subject || 'Feedback').slice(0, 200);
-        htmlContent = typeof htmlContent === 'string' ? htmlContent.slice(0, 100_000) : undefined;
-        textContent = typeof textContent === 'string' ? textContent.slice(0, 50_000) : undefined;
+        subject = String(subject || 'Feedback').replace(/\s+/g, ' ').slice(0, 200);
+        textContent = typeof textContent === 'string' ? textContent.slice(0, 50_000) : '';
+        // Never forward HTML from a browser: it could carry a fake login page or tracking.
+        htmlContent = `<pre style="font-family: Arial, sans-serif; font-size: 14px; white-space: pre-wrap;">${escapeHtml(textContent)}</pre>`;
       } else {
         return denied(corsHeaders, caller.kind === 'user' ? 403 : 401);
       }

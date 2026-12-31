@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 import { getSecretKey } from "../_shared/supabaseKeys.ts"
 import { GENERIC_ERROR, logServerError } from "../_shared/publicError.ts"
+import { denied, identifyCaller } from "../_shared/callerAuth.ts"
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -37,7 +38,7 @@ serve(async (req) => {
     // Get league info for marketplace order and turn logic
     const { data: league, error: leagueError } = await supabase
       .from("leagues")
-      .select("id, marketplace_order, current_marketplace_turn, marketplace_completed, member_ids")
+      .select("id, marketplace_order, current_marketplace_turn, marketplace_completed, member_ids, creator_id")
       .eq("id", leagueId)
       .single()
 
@@ -50,6 +51,13 @@ serve(async (req) => {
           headers: { ...corsHeaders, "Content-Type": "application/json" } 
         }
       )
+    }
+
+    // Only our own servers or someone in this league may play its bot's turn.
+    const caller = await identifyCaller(req, supabase)
+    if (caller.kind === "anonymous") return denied(corsHeaders)
+    if (caller.kind === "user" && !(league.member_ids || []).includes(caller.id) && league.creator_id !== caller.id) {
+      return denied(corsHeaders, 403)
     }
 
     console.log(`League found: ${league.id}, current turn: ${league.current_marketplace_turn}`)

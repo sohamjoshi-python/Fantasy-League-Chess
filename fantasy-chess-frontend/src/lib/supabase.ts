@@ -1,4 +1,4 @@
-﻿import { createClient, SupabaseClient } from '@supabase/supabase-js'
+import { createClient, SupabaseClient } from '@supabase/supabase-js'
 import { authStorage, hydrateAuthStorage, sessionTokensFromStorage } from './authStorage'
 import { consumeAuthRedirect } from './consumeAuthRedirect'
 import { Bot, League } from '../types'
@@ -1301,28 +1301,4 @@ export async function getAllTrades(
     console.error('Error getting all trades:', error);
     return { success: false, error };
   }
-} 
-
-// Temporary debug: expose a function to get all leagues from the schema
-if (typeof window !== 'undefined') {
-  // @ts-ignore
-  window.debugGetLeagues = async () => {
-    const { data, error } = await supabase.from('leagues').select('*');
-    if (error) {
-      console.error('Error fetching leagues:', error);
-    }
-    return { data, error };
-  };
-} 
-
-// Temporary debug: expose a function to get all teams from the schema
-if (typeof window !== 'undefined') {
-  // @ts-ignore
-  window.debugGetTeams = async () => {
-    const { data, error } = await supabase.from('teams').select('*');
-    if (error) {
-      console.error('Error fetching teams:', error);
-    }
-    return { data, error };
-  };
-} 
+}

@@ -5,7 +5,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
 import { League } from '../types'
 import { Users, Trophy, Calendar, Search, Copy } from 'lucide-react'
-import { getLeagueEndDateFromStart, getMinLeagueStartDateString } from '../lib/calendarDate'
+import { getMinLeagueStartDateString } from '../lib/calendarDate'
 import { draftHasStarted, formatCalendarDate, isLeagueJoinClosed } from '../lib/leagueStatus'
 import { publicErrorMessage } from '../lib/publicError'
 import { leagueJoinUrl } from '../lib/leagueJoinLink'
@@ -75,10 +75,6 @@ const JoinLeague: React.FC = () => {
     }
   }
 
-  const generateJoinCode = () => {
-    return Math.random().toString(36).substring(2, 8).toUpperCase()
-  }
-
   const createLeague = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!user) {
@@ -90,9 +86,19 @@ const JoinLeague: React.FC = () => {
       setLoading(true)
       setError('')
 
+      if (!leagueName.trim()) {
+        setError('Please enter a league name')
+        return
+      }
+
       // Validate buy-in
       if (buyIn < 1) {
         setError('Buy-in must be at least 1 gem')
+        return
+      }
+
+      if (maxMembers < 2 || maxMembers > 100) {
+        setError('Max members must be between 2 and 100')
         return
       }
 
@@ -109,48 +115,19 @@ const JoinLeague: React.FC = () => {
         return
       }
 
-      const joinCode = generateJoinCode()
-
-      const { data: league, error: leagueError } = await supabase
-        .from('leagues')
-        .insert({
-          name: leagueName,
-          description: leagueDescription,
-          is_public: isPublic,
-          buy_in: buyIn,
-          max_members: maxMembers,
-          start_date: startDate,
-          end_date: getLeagueEndDateFromStart(startDate),
-          join_code: joinCode,
-          creator_id: user.id,
-          member_ids: [user.id],
-          draft_order: [user.id],
-          current_draft_turn: 0,
-          draft_completed: false
-        })
-        .select()
-        .single()
+      // One database call: the league, the buy-in and the creator's team are saved together or not at all.
+      const { data: leagueId, error: leagueError } = await supabase.rpc('create_league', {
+        p_name: leagueName,
+        p_description: leagueDescription,
+        p_is_public: isPublic,
+        p_buy_in: buyIn,
+        p_max_members: maxMembers,
+        p_start_date: startDate,
+      })
 
       if (leagueError) throw leagueError
-      if (!league?.id) throw new Error('League was created but no league ID was returned.')
-
-      try {
-        const { error: createDataError } = await supabase.rpc('create_league_data_for_user', {
-          user_id_input: user.id,
-          league_id_input: league.id
-        });
-        if (createDataError) {
-          console.error('Error creating league data:', createDataError)
-        }
-      } catch (err) {
-        console.error('League data creation failed:', err)
-      }
-
-      await supabase
-        .from('users')
-        .update({ coins: coins - buyIn })
-        .eq('id', user.id)
-      navigate(`/league/${league.id}`)
+      if (typeof leagueId !== 'string') throw new Error('Could not create the league. Please try again.')
+      navigate(`/league/${leagueId}`)
     } catch (error) {
       setError(getSupabaseErrorMessage(error))
     } finally {
@@ -380,6 +357,7 @@ const JoinLeague: React.FC = () => {
                 value={leagueName}
                 onChange={(e) => setLeagueName(e.target.value)}
                 required
+                maxLength={80}
                 className="w-full px-3 py-2 border border-neutral-300 rounded-md focus:outline-none focus:ring-2 focus:ring-royalBlue text-neutral-900 placeholder-neutral-500"
                 placeholder="Enter league name"
               />
@@ -394,6 +372,7 @@ const JoinLeague: React.FC = () => {
                 value={leagueDescription}
                 onChange={(e) => setLeagueDescription(e.target.value)}
                 rows={3}
+                maxLength={1000}
                 className="w-full px-3 py-2 border border-neutral-300 rounded-md focus:outline-none focus:ring-2 focus:ring-royalBlue text-neutral-900 placeholder-neutral-500"
                 placeholder="Optional description for your league"
               />
