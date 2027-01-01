@@ -14,6 +14,7 @@ import logo from '../assets/fantasy-league-chess-logo-updated.png'
 import { useResponsiveBrandName } from '../utils/browserDetection';
 import { ACCOUNT_EXISTS_MESSAGE, isAccountExistsError } from '../lib/authErrors';
 import { publicErrorMessage } from '../lib/publicError';
+import { showErrorPopup } from '../lib/errorPopup';
 
 const Navbar: React.FC = () => {
   const { user, signOut } = useAuth();
@@ -482,7 +483,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ isSignUp, onClose, onToggleMode }
   const [password, setPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+  const [accountExists, setAccountExists] = useState(false)
   const [success, setSuccess] = useState('')
   
   // Progressive disclosure for signup
@@ -493,7 +494,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ isSignUp, onClose, onToggleMode }
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
-    setError('')
+    setAccountExists(false)
     setSuccess('')
 
     try {
@@ -515,7 +516,8 @@ const AuthModal: React.FC<AuthModalProps> = ({ isSignUp, onClose, onToggleMode }
       }
     } catch (error: unknown) {
       const exists = isSignUp && isAccountExistsError(error)
-      setError(exists ? ACCOUNT_EXISTS_MESSAGE : publicErrorMessage(error, 'An error occurred'))
+      setAccountExists(exists)
+      showErrorPopup(exists ? ACCOUNT_EXISTS_MESSAGE : publicErrorMessage(error, 'An error occurred'))
     } finally {
       setLoading(false)
     }
@@ -523,23 +525,21 @@ const AuthModal: React.FC<AuthModalProps> = ({ isSignUp, onClose, onToggleMode }
 
   const handleSignupNext = () => {
     if (!email.trim() || !displayName.trim()) {
-      setError('Please fill in all required fields')
+      showErrorPopup('Please fill in all required fields')
       return
     }
     setSignupStep('complete')
-    setError('')
   }
 
   const handleSignupBack = () => {
     setSignupStep('basic')
-    setError('')
   }
 
   const resetForm = () => {
     setEmail('')
     setPassword('')
     setDisplayName('')
-    setError('')
+    setAccountExists(false)
     setSignupStep('basic')
   }
 
@@ -714,25 +714,21 @@ const AuthModal: React.FC<AuthModalProps> = ({ isSignUp, onClose, onToggleMode }
           </>
         ) : null}
 
-        {error && (
-          <div className="text-red-600 text-sm bg-red-50 p-2 rounded border border-red-200" role="alert">
-            <p>{error}</p>
-            {isAccountExistsError(error) ? (
-              <p className="mt-2">
-                <button type="button" onClick={handleToggleMode} className="font-semibold underline">
-                  Sign in
-                </button>
-                {' · '}
-                <Link
-                  to={email.trim() ? `/reset-password?email=${encodeURIComponent(email.trim())}` : '/reset-password'}
-                  className="font-semibold underline"
-                  onClick={onClose}
-                >
-                  Reset password
-                </Link>
-              </p>
-            ) : null}
-          </div>
+        {accountExists && (
+          <p className="text-neutral-700 text-sm bg-blue-50 p-2 rounded border border-blue-200">
+            Already have an account?{' '}
+            <button type="button" onClick={handleToggleMode} className="font-semibold underline">
+              Sign in
+            </button>
+            {' · '}
+            <Link
+              to={email.trim() ? `/reset-password?email=${encodeURIComponent(email.trim())}` : '/reset-password'}
+              className="font-semibold underline"
+              onClick={onClose}
+            >
+              Reset password
+            </Link>
+          </p>
         )}
         {success && (
           <div className="text-green-600 text-sm animate-fade-in-out absolute top-2 left-1/2 transform -translate-x-1/2 bg-white px-4 py-2 rounded shadow z-50 border border-green-200">

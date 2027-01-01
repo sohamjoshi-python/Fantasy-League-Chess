@@ -3,6 +3,7 @@ import { X, CheckCircle, XCircle, Clock, Coins } from 'lucide-react';
 import AppDialog, { DialogClose } from './ui/AppDialog';
 import { acceptTrade, markNotificationSeen } from '../lib/supabase';
 import { publicErrorMessage } from '../lib/publicError';
+import { showErrorPopup } from '../lib/errorPopup';
 import { TradeNotificationWithDetails } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -21,15 +22,13 @@ export default function TradeNotificationPopup({
 }: TradeNotificationPopupProps) {
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const handleAccept = async () => {
     setLoading(true);
-    setError(null);
 
     try {
       if (!user?.id) {
-        setError('You must be signed in to accept a trade');
+        showErrorPopup('You must be signed in to accept a trade');
         return;
       }
 
@@ -40,10 +39,10 @@ export default function TradeNotificationPopup({
         onMarkSeen(notification.notification_id);
         onClose();
       } else {
-        setError(publicErrorMessage(result.error, 'Failed to accept trade'));
+        showErrorPopup(publicErrorMessage(result.error, 'Failed to accept trade'));
       }
     } catch (err) {
-      setError('An unexpected error occurred');
+      showErrorPopup('An unexpected error occurred');
     } finally {
       setLoading(false);
     }
@@ -89,13 +88,6 @@ export default function TradeNotificationPopup({
               </div>
             </div>
           </div>
-
-          {/* Error Message */}
-          {error && (
-            <div className="bg-red-50 border border-red-200 rounded-lg p-3">
-              <p className="text-sm text-red-600">{error}</p>
-            </div>
-          )}
 
           {/* Action Buttons */}
           <div className="flex space-x-3">

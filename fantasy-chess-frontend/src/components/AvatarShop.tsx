@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { buyAvatar, equipAvatar, fetchAvatarsForUser, ShopAvatar } from '../lib/avatars'
 import { publicErrorMessage } from '../lib/publicError'
+import { showErrorPopup } from '../lib/errorPopup'
 import { SkeletonBlock } from './ui/LoadingSpinner'
 import { keepIfSame } from '../lib/keepIfSame'
 import { readView, writeView } from '../lib/viewCache'
@@ -18,17 +19,15 @@ const AvatarShop: React.FC<AvatarShopProps> = ({ onClose, onBalanceChange }) => 
   const [avatars, setAvatars] = useState<ShopAvatar[]>(cachedAvatars ?? [])
   const [loading, setLoading] = useState(!cachedAvatars)
   const [busyId, setBusyId] = useState<string | null>(null)
-  const [error, setError] = useState('')
 
   const load = useCallback(async () => {
     if (!user) return
-    setError('')
     try {
       const list = await fetchAvatarsForUser(user.id)
       setAvatars(keepIfSame(list))
       if (avatarKey) writeView(avatarKey, list)
     } catch (e) {
-      setError(publicErrorMessage(e, 'Could not load avatars'))
+      showErrorPopup(publicErrorMessage(e, 'Could not load avatars'))
       setAvatars([])
     } finally {
       setLoading(false)
@@ -42,7 +41,6 @@ const AvatarShop: React.FC<AvatarShopProps> = ({ onClose, onBalanceChange }) => 
   const handleBuy = async (avatar: ShopAvatar) => {
     if (!user || avatar.owned) return
     setBusyId(avatar.id)
-    setError('')
     try {
       await buyAvatar(user.id, avatar.id)
       setAvatars((current) =>
@@ -50,7 +48,7 @@ const AvatarShop: React.FC<AvatarShopProps> = ({ onClose, onBalanceChange }) => 
       )
       onBalanceChange?.()
     } catch (e) {
-      setError(publicErrorMessage(e, 'Purchase failed').replace(/coins/gi, 'gems'))
+      showErrorPopup(publicErrorMessage(e, 'Purchase failed').replace(/coins/gi, 'gems'))
     } finally {
       setBusyId(null)
     }
@@ -59,7 +57,6 @@ const AvatarShop: React.FC<AvatarShopProps> = ({ onClose, onBalanceChange }) => 
   const handleEquip = async (avatar: ShopAvatar) => {
     if (!user || !avatar.owned) return
     setBusyId(avatar.id)
-    setError('')
     try {
       await equipAvatar(user.id, avatar.id)
       setAvatars((current) =>
@@ -70,7 +67,7 @@ const AvatarShop: React.FC<AvatarShopProps> = ({ onClose, onBalanceChange }) => 
       )
       onBalanceChange?.()
     } catch (e) {
-      setError(publicErrorMessage(e, 'Could not equip avatar'))
+      showErrorPopup(publicErrorMessage(e, 'Could not equip avatar'))
     } finally {
       setBusyId(null)
     }
@@ -94,12 +91,6 @@ const AvatarShop: React.FC<AvatarShopProps> = ({ onClose, onBalanceChange }) => 
       <p className="text-sm text-neutral-600 mb-4">
         Spend gems on profile avatars. Equipped avatars appear on leaderboards and standings.
       </p>
-
-      {error && (
-        <div className="mb-4 bg-red-50 border border-red-200 text-red-700 px-3 py-2 rounded-lg text-sm">
-          {error}
-        </div>
-      )}
 
       {loading ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4" aria-busy="true" aria-label="Loading avatars">

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Clock, Coins, CheckCircle, XCircle, AlertCircle, RefreshCw } from 'lucide-react';
 import { getAllTrades, cancelTrade, acceptTrade } from '../lib/supabase';
 import { publicErrorMessage } from '../lib/publicError';
+import { showErrorPopup } from '../lib/errorPopup';
 import { Trade, ChessPlayer } from '../types';
 
 interface TradingTabProps {
@@ -23,13 +24,11 @@ export default function TradingTab({
 }: TradingTabProps) {
   const [trades, setTrades] = useState<TradeWithDetails[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [cancellingTrade, setCancellingTrade] = useState<string | null>(null);
   const [acceptingTrade, setAcceptingTrade] = useState<string | null>(null);
 
   const loadTrades = async () => {
     setLoading(true);
-    setError(null);
 
     try {
       const result = await getAllTrades(leagueId);
@@ -39,10 +38,10 @@ export default function TradingTab({
         const pendingTrades = (result.trades || []).filter(trade => trade.status === 'pending');
         setTrades(pendingTrades);
       } else {
-        setError(publicErrorMessage(result.error, 'Failed to load trades'));
+        showErrorPopup(publicErrorMessage(result.error, 'Failed to load trades'));
       }
     } catch (err) {
-      setError('An unexpected error occurred');
+      showErrorPopup('An unexpected error occurred');
     } finally {
       setLoading(false);
     }
@@ -62,10 +61,10 @@ export default function TradingTab({
         await loadTrades();
         onTradeUpdate();
       } else {
-        setError(publicErrorMessage(result.error, 'Failed to cancel trade'));
+        showErrorPopup(publicErrorMessage(result.error, 'Failed to cancel trade'));
       }
     } catch (err) {
-      setError('An unexpected error occurred');
+      showErrorPopup('An unexpected error occurred');
     } finally {
       setCancellingTrade(null);
     }
@@ -81,10 +80,10 @@ export default function TradingTab({
         await loadTrades();
         onTradeUpdate();
       } else {
-        setError(publicErrorMessage(result.error, 'Failed to accept trade'));
+        showErrorPopup(publicErrorMessage(result.error, 'Failed to accept trade'));
       }
     } catch (err) {
-      setError('An unexpected error occurred');
+      showErrorPopup('An unexpected error occurred');
     } finally {
       setAcceptingTrade(null);
     }
@@ -156,14 +155,6 @@ export default function TradingTab({
           <span>Refresh</span>
         </button>
       </div>
-
-      {/* Error Message */}
-      {error && (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-start space-x-2">
-          <AlertCircle className="w-4 h-4 text-red-500 mt-0.5 flex-shrink-0" />
-          <p className="text-sm text-red-600">{error}</p>
-        </div>
-      )}
 
       {/* Trades List */}
       {trades.length === 0 ? (

@@ -5,6 +5,7 @@ import { ArrowLeft, Eye, EyeOff, CheckCircle } from 'lucide-react'
 import logo from '../assets/fantasy-league-chess-logo-updated.png'
 import { getBrandName } from '../utils/browserDetection'
 import { publicErrorMessage } from '../lib/publicError'
+import { showErrorPopup } from '../lib/errorPopup'
 import { safeReturnPath } from '../lib/leagueJoinLink'
 
 const SignIn: React.FC = () => {
@@ -12,7 +13,6 @@ const SignIn: React.FC = () => {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
   const [needsConfirmation, setNeedsConfirmation] = useState(false)
   const [resendNote, setResendNote] = useState('')
@@ -32,7 +32,8 @@ const SignIn: React.FC = () => {
       
       if (errorParam === 'access_denied' && errorDescription) {
         const message = errorDescription.replace(/\+/g, ' ')
-        setError(publicErrorMessage(message, 'This link is invalid or has expired.'))
+        const shown = publicErrorMessage(message, 'This link is invalid or has expired.').replace(/\.$/, '')
+        showErrorPopup(`${shown}. Use "Forgot Password?" to get a new one.`)
         // Clear the hash from URL
         window.history.replaceState(null, '', window.location.pathname)
       }
@@ -41,7 +42,6 @@ const SignIn: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setError('')
     setLoading(true)
 
     try {
@@ -54,7 +54,7 @@ const SignIn: React.FC = () => {
       }, 1000)
     } catch (error: any) {
       const message = publicErrorMessage(error, 'Failed to sign in')
-      setError(message)
+      showErrorPopup(message)
       setNeedsConfirmation(/not confirmed/i.test(error?.message || message))
     } finally {
       setLoading(false)
@@ -163,35 +163,28 @@ const SignIn: React.FC = () => {
               </Link>
             </div>
 
-            {error && (
-              <div className="p-4 bg-red-50 border border-red-300 rounded-lg" role="alert">
-                <p className="text-red-700 font-semibold mb-2">{error}</p>
-                {error.includes('expired') && (
-                  <p className="text-sm text-red-600">
-                    Your password reset link has expired. Please request a new one using the "Forgot Password?" link below.
-                  </p>
-                )}
-                {needsConfirmation && (
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={async () => {
-                      setLoading(true)
-                      setResendNote('')
-                      try {
-                        await resendConfirmation(email)
-                        setResendNote('Confirmation email sent. Check junk or spam if it isn’t in your inbox, then open the link on this device.')
-                      } catch (resendError: unknown) {
-                        setResendNote(publicErrorMessage(resendError, 'Could not resend the confirmation email.'))
-                      } finally {
-                        setLoading(false)
-                      }
-                    }}
-                    className="mt-3 text-sm text-royalBlue hover:text-blue-700 font-semibold"
-                  >
-                    Resend confirmation email
-                  </button>
-                )}
+            {needsConfirmation && (
+              <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                <p className="text-sm text-neutral-700">Your email still needs to be confirmed.</p>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={async () => {
+                    setLoading(true)
+                    setResendNote('')
+                    try {
+                      await resendConfirmation(email)
+                      setResendNote('Confirmation email sent. Check junk or spam if it isn’t in your inbox, then open the link on this device.')
+                    } catch (resendError: unknown) {
+                      showErrorPopup(publicErrorMessage(resendError, 'Could not resend the confirmation email.'))
+                    } finally {
+                      setLoading(false)
+                    }
+                  }}
+                  className="mt-3 text-sm text-royalBlue hover:text-blue-700 font-semibold"
+                >
+                  Resend confirmation email
+                </button>
                 {resendNote && <p className="text-sm text-neutral-700 mt-2">{resendNote}</p>}
               </div>
             )}

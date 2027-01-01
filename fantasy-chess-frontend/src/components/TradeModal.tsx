@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { X, Coins, AlertCircle } from 'lucide-react';
+import { X, Coins } from 'lucide-react';
 import AppDialog, { DialogClose } from './ui/AppDialog';
 import { createTrade } from '../lib/supabase';
 import { publicErrorMessage } from '../lib/publicError';
+import { showErrorPopup } from '../lib/errorPopup';
 import { ChessPlayer } from '../types';
 
 interface TradeModalProps {
@@ -22,18 +23,16 @@ export default function TradeModal({
 }: TradeModalProps) {
   const [price, setPrice] = useState<number>(0);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
     if (price <= 0) {
-      setError('Price must be greater than 0');
+      showErrorPopup('Price must be greater than 0');
       return;
     }
 
     setLoading(true);
-    setError(null);
 
     try {
       const result = await createTrade(leagueId, userId, player.id, price);
@@ -42,10 +41,10 @@ export default function TradeModal({
         onSuccess();
         onClose();
       } else {
-        setError(publicErrorMessage(result.error, 'Failed to create trade'));
+        showErrorPopup(publicErrorMessage(result.error, 'Failed to create trade'));
       }
     } catch (err) {
-      setError('An unexpected error occurred');
+      showErrorPopup('An unexpected error occurred');
     } finally {
       setLoading(false);
     }
@@ -95,14 +94,6 @@ export default function TradeModal({
               </div>
             </div>
           </div>
-
-          {/* Error Message */}
-          {error && (
-            <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-start space-x-2">
-              <AlertCircle className="w-4 h-4 text-red-500 mt-0.5 flex-shrink-0" />
-              <p className="text-sm text-red-600">{error}</p>
-            </div>
-          )}
 
           {/* Info Box */}
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">

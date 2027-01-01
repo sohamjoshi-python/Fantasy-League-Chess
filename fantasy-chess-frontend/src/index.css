@@ -1013,6 +1013,251 @@ progress.loading-spinner-sm:indeterminate {
   from { opacity: 0; transform: translateY(12px) scale(0.96); }
 }
 
+.error-popup {
+  inline-size: min(22rem, calc(100% - 1.5rem));
+}
+
+.error-popup-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1.75rem 1.5rem 1.5rem;
+  text-align: center;
+}
+
+/* 404 page. The zero is a playable 5x5 board, sized to match the digits beside it. */
+.lost-page {
+  --board: min(50vw, 13rem);
+  --digit: 24vw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  min-block-size: calc(100dvh - var(--app-header-height) - var(--safe-top));
+  padding: 3rem 1rem 4rem;
+  background:
+    radial-gradient(ellipse 70% 50% at 50% 0%, rgb(79 127 251 / 0.32), transparent 58%),
+    #0b1220;
+  color: #f8fafc;
+  color-scheme: dark;
+  text-align: center;
+}
+
+@media (min-width: 640px) {
+  .lost-page {
+    --board: 15rem;
+    /* Inter's digits are 0.727 of the font size tall, so this makes them as tall as the board. */
+    --digit: calc(var(--board) / 0.727);
+  }
+}
+
+.lost-404 {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.4rem, 2vw, 1.25rem);
+}
+
+.lost-digit {
+  font-size: var(--digit);
+  font-weight: 700;
+  line-height: 0.74;
+  user-select: none;
+}
+
+.lost-board {
+  position: relative;
+  display: grid;
+  grid-template: repeat(5, minmax(0, 1fr)) / repeat(5, minmax(0, 1fr));
+  flex: none;
+  inline-size: var(--board);
+  block-size: var(--board);
+  overflow: hidden;
+  border-radius: 0.75rem;
+}
+
+.lost-square {
+  display: grid;
+  place-items: center;
+  min-block-size: 0;
+  background: #c7d8ff;
+  cursor: default;
+}
+
+.lost-square.is-dark {
+  background: #4f7ffb;
+}
+
+.lost-square:not(:disabled):active {
+  transform: none;
+}
+
+.lost-square:focus-visible {
+  outline: 3px solid #fbbf24;
+  outline-offset: -3px;
+}
+
+.lost-square.is-legal {
+  cursor: pointer;
+}
+
+.lost-square.is-legal::after {
+  content: "";
+  inline-size: 28%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: rgb(11 18 32 / 0.45);
+}
+
+/* A piece that can be taken gets a ring, since a dot would sit underneath it. */
+.lost-square.is-capture::after {
+  inline-size: 90%;
+  border: 3px solid rgb(11 18 32 / 0.45);
+  background: transparent;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lost-square:not(:disabled):hover {
+    box-shadow: none;
+  }
+
+  .lost-square.is-legal:hover {
+    background: #fbbf24;
+  }
+}
+
+.lost-piece {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  display: grid;
+  place-items: center;
+  inline-size: 20%;
+  block-size: 20%;
+  pointer-events: none;
+}
+
+.lost-piece svg {
+  inline-size: 84%;
+  block-size: 84%;
+}
+
+.lost-piece.is-white {
+  z-index: 1;
+  fill: #f8fafc;
+  stroke: #0b1220;
+}
+
+.lost-piece.is-black {
+  fill: #0b1220;
+  stroke: #e2e8f0;
+}
+
+.lost-piece.is-target {
+  fill: #fbbf24;
+  stroke: #0b1220;
+}
+
+.lost-piece .lost-eye {
+  fill: #0b1220;
+  stroke: none;
+}
+
+.lost-piece.is-black .lost-eye {
+  fill: #e2e8f0;
+}
+
+.lost-piece.is-captor {
+  z-index: 2;
+}
+
+.lost-piece.is-taken {
+  opacity: 0;
+}
+
+.lost-puzzle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: rgb(248 250 252 / 0.75);
+  font-size: 0.95rem;
+}
+
+.lost-puzzle-actions {
+  display: flex;
+  gap: 1.5rem;
+}
+
+.lost-again {
+  min-block-size: 2.75rem;
+  background: transparent;
+  color: #fbbf24;
+  font-weight: 600;
+}
+
+.lost-copy h1 {
+  font-size: clamp(1.75rem, 5vw, 2.5rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+
+.lost-copy > p {
+  max-inline-size: 30rem;
+  margin: 0.75rem auto 0;
+  color: rgb(248 250 252 / 0.75);
+}
+
+.lost-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-block-start: 1.75rem;
+}
+
+.lost-home,
+.lost-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 3rem;
+  padding-inline: 1.5rem;
+  border-radius: 0.5rem;
+  font-weight: 600;
+}
+
+.lost-home {
+  background: #fbbf24;
+  color: #0b1220;
+}
+
+.lost-back {
+  border: 1px solid rgb(248 250 252 / 0.35);
+  background: transparent;
+  color: #f8fafc;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lost-piece {
+    transition: transform 240ms var(--ease-in-out), opacity 120ms var(--ease-out) 140ms;
+  }
+
+  /* The knight lands first, then the guard takes it. */
+  .lost-piece.is-captor {
+    transition-delay: 280ms, 0ms;
+  }
+
+  .lost-piece.is-white.is-taken {
+    transition-delay: 0ms, 420ms;
+  }
+
+  .lost-piece svg {
+    animation: fade-in 200ms var(--ease-out);
+  }
+}
+
 .h2h-watch,
 .duel-close,
 .duel-skip {

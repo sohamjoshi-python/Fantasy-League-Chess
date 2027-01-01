@@ -3,8 +3,10 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Copy, Plus, Trophy, Users } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { publicErrorMessage } from '../lib/publicError'
+import { showErrorPopup } from '../lib/errorPopup'
 import { prefetchUser } from '../lib/viewCache'
 import { useReleaseBoot } from '../lib/bootScreen'
+import NotFound from './NotFound'
 import {
   copyStudioText,
   installStudioNoIndex,
@@ -17,18 +19,6 @@ import {
   type StudioGame,
 } from '../lib/studio'
 
-function NotFound() {
-  return (
-    <div className="mx-auto w-full max-w-lg px-4 py-16 text-center">
-      <h1 className="text-2xl font-bold text-neutral-900">Page not found</h1>
-      <p className="mt-2 text-neutral-600">This page does not exist.</p>
-      <Link to="/dashboard" className="mt-6 inline-flex font-semibold text-royalBlue">
-        Back to dashboard
-      </Link>
-    </div>
-  )
-}
-
 export default function StudioLobby() {
   const { user, loading: authLoading } = useAuth()
   const navigate = useNavigate()
@@ -37,7 +27,6 @@ export default function StudioLobby() {
   const [games, setGames] = useState<StudioGame[]>([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
   useReleaseBoot(!(authLoading || allowed === null || (allowed && loading)))
 
@@ -70,7 +59,7 @@ export default function StudioLobby() {
         if (!cancelled) setGames(rows)
       })
       .catch((err) => {
-        if (!cancelled) setError(publicErrorMessage(err, 'Could not load matches.'))
+        if (!cancelled) showErrorPopup(publicErrorMessage(err, 'Could not load matches.'))
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -85,13 +74,12 @@ export default function StudioLobby() {
 
   const createMatch = async () => {
     setBusy(true)
-    setError('')
     try {
       const game = await studioCreateGame()
       setGames((current) => [game, ...current.filter((row) => row.id !== game.id)])
       navigate(studioMatchPath(game.code))
     } catch (err) {
-      setError(publicErrorMessage(err, 'Could not create a match.'))
+      showErrorPopup(publicErrorMessage(err, 'Could not create a match.'))
     } finally {
       setBusy(false)
     }
@@ -104,19 +92,18 @@ export default function StudioLobby() {
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1600)
     } catch {
-      setError('Could not copy the invite link.')
+      showErrorPopup('Could not copy the invite link.')
     }
   }
 
   const cancelLive = async () => {
     if (!live) return
     setBusy(true)
-    setError('')
     try {
       await studioCancelLobby(live.id)
       setGames((current) => current.filter((row) => row.id !== live.id))
     } catch (err) {
-      setError(publicErrorMessage(err, 'Could not cancel this match.'))
+      showErrorPopup(publicErrorMessage(err, 'Could not cancel this match.'))
     } finally {
       setBusy(false)
     }
@@ -142,12 +129,6 @@ export default function StudioLobby() {
           First to a five-player lineup, then last month’s Titled Tuesdays decide it.
         </p>
       </header>
-
-      {error ? (
-        <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
-          {error}
-        </p>
-      ) : null}
 
       {live ? (
         <section className="mt-8 rounded-2xl border border-royalBlue/20 bg-white p-5 shadow-sm">

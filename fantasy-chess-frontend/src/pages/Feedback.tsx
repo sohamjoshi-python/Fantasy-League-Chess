@@ -1,8 +1,9 @@
 import * as React from 'react'
 import { useEffect, useState } from 'react'
-import { AlertCircle, Bug, CheckCircle, MessageCircle, Send } from 'lucide-react'
+import { Bug, CheckCircle, MessageCircle, Send } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
+import { showErrorPopup } from '../lib/errorPopup'
 
 type ReportType = 'feedback' | 'bug'
 type BugSeverity = 'low' | 'medium' | 'high' | 'critical'
@@ -131,7 +132,6 @@ const Feedback: React.FC = () => {
   const [actualBehavior, setActualBehavior] = useState('')
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState('')
-  const [error, setError] = useState('')
 
   useEffect(() => {
     if (user?.email && !contactEmail) {
@@ -155,22 +155,21 @@ const Feedback: React.FC = () => {
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
-    setError('')
     setSuccess('')
 
     const trimmedEmail = contactEmail.trim()
     if (!user && !trimmedEmail) {
-      setError('Please include an email so we can follow up if needed.')
+      showErrorPopup('Please include an email so we can follow up if needed.')
       return
     }
 
     if (reportType === 'feedback' && !message.trim() && !liked.trim() && !featureRequest.trim() && !wouldRecommend) {
-      setError('Please share at least one piece of feedback before submitting.')
+      showErrorPopup('Please share at least one piece of feedback before submitting.')
       return
     }
 
     if (reportType === 'bug' && (!bugTitle.trim() || !actualBehavior.trim())) {
-      setError('Please include a bug title and what went wrong.')
+      showErrorPopup('Please include a bug title and what went wrong.')
       return
     }
 
@@ -199,7 +198,7 @@ const Feedback: React.FC = () => {
     if (submitError) {
       setLoading(false)
       console.error('Error submitting feedback report:', submitError)
-      setError('We could not submit your report. Please try again or contact support.')
+      showErrorPopup('We could not submit your report. Please try again or contact support.')
       return
     }
 
@@ -224,7 +223,7 @@ const Feedback: React.FC = () => {
     if (emailError) {
       setLoading(false)
       console.error('Error forwarding feedback report email:', emailError)
-      setError('Your report was saved, but we could not send the email notification. Please contact support if it is urgent.')
+      showErrorPopup('Your report was saved, but we could not send the email notification. Please contact support if it is urgent.')
       return
     }
 
@@ -466,13 +465,6 @@ const Feedback: React.FC = () => {
                   />
                 </div>
               </>
-            )}
-
-            {error && (
-              <div className="flex items-start gap-2 text-red-700 text-sm bg-red-50 p-3 rounded border border-red-200">
-                <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
-                <span>{error}</span>
-              </div>
             )}
 
             {success && (

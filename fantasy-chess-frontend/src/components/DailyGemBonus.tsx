@@ -4,12 +4,15 @@ import { useAuth } from '../contexts/AuthContext'
 import { isAppBackgrounded, useAppResumeGeneration } from '../lib/appLifecycle'
 import { useBootSettled } from '../lib/bootScreen'
 import {
+  addGemsOnScreen,
   claimDailyGems,
   fetchDailyGemStatus,
   readDismissedDate,
+  removeGemsOnScreen,
   writeDismissedDate,
   type DailyGemStatus,
 } from '../lib/dailyGems'
+import { showErrorPopup } from '../lib/errorPopup'
 import AppDialog from './ui/AppDialog'
 
 // Account steps, the tutorial and live studio matches should not be interrupted.
@@ -25,8 +28,7 @@ const QUIET_PATHS = [
 ]
 
 const COLLECTED_MS = 1800
-
-type Phase = 'ready' | 'claiming' | 'claimed' | 'error'
+const RETRY_MS = 1500
 
 function GemIcon({ className }: { className?: string }) {
   return (
@@ -49,11 +51,14 @@ export default function DailyGemBonus() {
   const resumeGeneration = useAppResumeGeneration()
   const [bonus, setBonus] = useState<{ userId: string; status: DailyGemStatus } | null>(null)
   const [dismissedDate, setDismissedDate] = useState<string | null>(null)
-  const [phase, setPhase] = useState<Phase>('ready')
+  const [claimed, setClaimed] = useState(false)
   const [balance, setBalance] = useState<number | null>(null)
   const [dayCount, setDayCount] = useState(0)
   const finishTimer = useRef(0)
-  const claimInFlight = useRef(false)
+  // The day already collected here, so a slower status reply cannot offer it again.
+  const collectedDate = useRef<string | null>(null)
+  const userIdRef = useRef(userId)
+  userIdRef.current = userId
 
   // Checked on sign-in, on return to the app, and when the Pacific day rolls over.
   useEffect(() => {
@@ -64,8 +69,10 @@ export default function DailyGemBonus() {
       .then((status) => {
         if (cancelled || !status) return
         setDismissedDate(readDismissedDate(userId))
-        setBonus({ userId, status })
-        if (status.available) setPhase((was) => (was === 'claiming' ? was : 'ready'))
+        if (collectedDate.current !== `${userId}:${status.date}`) {
+          setBonus({ userId, status })
+          setClaimed(false)
+        }
         const untilReset = new Date(status.resets_at).getTime() - Date.now()
         resetTimer = window.setTimeout(() => setDayCount((n) => n + 1), Math.max(untilReset, 0) + 5000)
       })
@@ -87,11 +94,11 @@ export default function DailyGemBonus() {
   const finish = () => {
     window.clearTimeout(finishTimer.current)
     setBonus((was) => (was ? { ...was, status: { ...was.status, available: false } } : was))
-    setPhase('ready')
+    setClaimed(false)
   }
 
   const dismiss = () => {
-    if (phase === 'claimed') {
+    if (claimed) {
       finish()
       return
     }
@@ -99,30 +106,36 @@ export default function DailyGemBonus() {
     setDismissedDate(date)
   }
 
+  // The gems show up on the tap itself and the server is told in the background. It pays once
+  // a day however often it is asked, so a second try is safe.
   const collect = async () => {
-    // The ref blocks a second tap that lands before React re-renders.
-    if (claimInFlight.current || phase === 'claimed') return
-    claimInFlight.current = true
-    setPhase('claiming')
+    const day = `${userId}:${date}`
+    if (collectedDate.current === day) return
+    collectedDate.current = day
+    const shown = addGemsOnScreen(userId, amount)
+    setBalance(shown)
+    setClaimed(true)
+    finishTimer.current = window.setTimeout(finish, COLLECTED_MS)
+
     try {
-      const claim = await claimDailyGems(userId)
-      if (!claim.claimed) {
-        // Already collected in another tab or on another device.
-        finish()
-        return
-      }
+      const claim = await claimDailyGems(userId).catch(async () => {
+        await new Promise((resolve) => window.setTimeout(resolve, RETRY_MS))
+        return claimDailyGems(userId)
+      })
       setBalance(claim.balance)
-      setPhase('claimed')
-      finishTimer.current = window.setTimeout(finish, COLLECTED_MS)
     } catch {
-      setPhase('error')
-    } finally {
-      claimInFlight.current = false
+      collectedDate.current = null
+      removeGemsOnScreen(userId, amount, shown)
+      if (userIdRef.current !== userId) return
+      // Bring the button back in the corner. The error popup takes the place of the bonus popup.
+      window.clearTimeout(finishTimer.current)
+      writeDismissedDate(userId, date)
+      setDismissedDate(date)
+      setClaimed(false)
+      setBonus({ userId, status: bonus.status })
+      showErrorPopup('Your daily gems did not go through. Please try again.')
     }
   }
-
-  const claimed = phase === 'claimed'
-  const claiming = phase === 'claiming'
 
   return (
     <>
@@ -135,17 +148,15 @@ export default function DailyGemBonus() {
           <p className="text-neutral-700" role="status">
             {claimed
               ? balance === null ? 'Added to your account.' : `You now have ${balance.toLocaleString()} gems.`
-              : phase === 'error'
-                ? 'That did not go through. Please try again.'
-                : `Collect ${amount} free gems today. Come back tomorrow for more.`}
+              : `Collect ${amount} free gems today. Come back tomorrow for more.`}
           </p>
           <button
             type="button"
             onClick={collect}
-            aria-disabled={claiming || claimed}
+            aria-disabled={claimed}
             className="mt-2 w-full min-h-12 rounded-lg bg-[#1e293b] px-4 py-3 font-semibold text-white"
           >
-            {claimed ? 'Collected' : claiming ? 'Collecting...' : phase === 'error' ? 'Try again' : `Collect ${amount} gems`}
+            {claimed ? 'Collected' : `Collect ${amount} gems`}
           </button>
           <button
             type="button"
@@ -161,12 +172,12 @@ export default function DailyGemBonus() {
         <button
           type="button"
           onClick={collect}
-          aria-disabled={claiming || claimed}
+          aria-disabled={claimed}
           className="daily-gems-pill app-material pointer-events-auto"
         >
           <GemIcon className="h-5 w-6 shrink-0" />
           <span aria-live="polite">
-            {claimed ? `+${amount} gems added` : claiming ? 'Collecting...' : phase === 'error' ? 'Try again' : `Collect ${amount} gems`}
+            {claimed ? `+${amount} gems added` : `Collect ${amount} gems`}
           </span>
         </button>
       )}

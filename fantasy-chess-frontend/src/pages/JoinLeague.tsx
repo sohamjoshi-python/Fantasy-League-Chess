@@ -8,6 +8,7 @@ import { Users, Trophy, Calendar, Search, Copy } from 'lucide-react'
 import { getMinLeagueStartDateString } from '../lib/calendarDate'
 import { draftHasStarted, formatCalendarDate, isLeagueJoinClosed } from '../lib/leagueStatus'
 import { publicErrorMessage } from '../lib/publicError'
+import { showErrorPopup } from '../lib/errorPopup'
 import { leagueJoinUrl } from '../lib/leagueJoinLink'
 import { keepIfSame } from '../lib/keepIfSame'
 import { readView, writeView } from '../lib/viewCache'
@@ -39,7 +40,6 @@ const JoinLeague: React.FC = () => {
   const [joinCode, setJoinCode] = useState('')
   const [copiedLeagueId, setCopiedLeagueId] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
 
   // Create league form state
   const [leagueName, setLeagueName] = useState('')
@@ -78,40 +78,39 @@ const JoinLeague: React.FC = () => {
   const createLeague = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!user) {
-      setError('You must be signed in to create a league.')
+      showErrorPopup('You must be signed in to create a league.')
       return
     }
 
     try {
       setLoading(true)
-      setError('')
 
       if (!leagueName.trim()) {
-        setError('Please enter a league name')
+        showErrorPopup('Please enter a league name')
         return
       }
 
       // Validate buy-in
       if (buyIn < 1) {
-        setError('Buy-in must be at least 1 gem')
+        showErrorPopup('Buy-in must be at least 1 gem')
         return
       }
 
       if (maxMembers < 2 || maxMembers > 100) {
-        setError('Max members must be between 2 and 100')
+        showErrorPopup('Max members must be between 2 and 100')
         return
       }
 
       // Validate start date (must be at least 7 days from today)
       const minStartDate = getMinLeagueStartDateString()
       if (!startDate || startDate < minStartDate) {
-        setError(`Start date must be at least a week from today (${formatCalendarDate(minStartDate)}).`)
+        showErrorPopup(`Start date must be at least a week from today (${formatCalendarDate(minStartDate)}).`)
         return
       }
 
       const coins = await cachedCoinBalance(user.id)
       if (coins == null || coins < buyIn) {
-        setError('You don\'t have enough gems for this buy-in')
+        showErrorPopup('You don\'t have enough gems for this buy-in')
         return
       }
 
@@ -129,7 +128,7 @@ const JoinLeague: React.FC = () => {
       if (typeof leagueId !== 'string') throw new Error('Could not create the league. Please try again.')
       navigate(`/league/${leagueId}`)
     } catch (error) {
-      setError(getSupabaseErrorMessage(error))
+      showErrorPopup(getSupabaseErrorMessage(error))
     } finally {
       setLoading(false)
     }
@@ -141,7 +140,6 @@ const JoinLeague: React.FC = () => {
 
     try {
       setLoading(true)
-      setError('')
 
       const joinCodeInput = joinCode.trim().toUpperCase();
       
@@ -152,34 +150,34 @@ const JoinLeague: React.FC = () => {
 
       if (leagueError) {
         console.error('lookup_league_by_join_code failed:', leagueError)
-        setError(getSupabaseErrorMessage(leagueError, 'Could not look up that join code.'))
+        showErrorPopup(getSupabaseErrorMessage(leagueError, 'Could not look up that join code.'))
         return
       }
 
       const league = Array.isArray(leagueRows) ? leagueRows[0] : leagueRows
       if (!league) {
-        setError('Invalid join code')
+        showErrorPopup('Invalid join code')
         return
       }
 
       if (draftHasStarted(league)) {
-        setError('This league\'s draft has already started.')
+        showErrorPopup('This league\'s draft has already started.')
         return
       }
 
       if (isLeagueJoinClosed(league)) {
-        setError('You cannot join a league that is in progress or has already started.');
+        showErrorPopup('You cannot join a league that is in progress or has already started.');
         return;
       }
 
       if ((league.member_ids || []).includes(user.id)) {
-        setError('You are already a member of this league')
+        showErrorPopup('You are already a member of this league')
         return
       }
 
       const maxMembers = league.max_members || 10
       if ((league.member_ids || []).length >= maxMembers) {
-        setError(`League is full (${league.member_ids.length}/${maxMembers} members)`)
+        showErrorPopup(`League is full (${league.member_ids.length}/${maxMembers} members)`)
         return
       }
 
@@ -191,7 +189,7 @@ const JoinLeague: React.FC = () => {
         .single()
 
       if (!userData || userData.coins < league.buy_in) {
-        setError('You don\'t have enough gems for this league')
+        showErrorPopup('You don\'t have enough gems for this league')
         return
       }
 
@@ -214,7 +212,7 @@ const JoinLeague: React.FC = () => {
 
       await completeLeagueJoin(league)
     } catch (error) {
-      setError(publicErrorMessage(error, 'Failed to join league'))
+      showErrorPopup(publicErrorMessage(error, 'Failed to join league'))
     } finally {
       setLoading(false)
     }
@@ -242,33 +240,32 @@ const JoinLeague: React.FC = () => {
     try {
       setJoiningId(league.id)
       setLoading(true)
-      setError('')
 
       if (draftHasStarted(league)) {
-        setError('This league\'s draft has already started.')
+        showErrorPopup('This league\'s draft has already started.')
         return
       }
 
       if (isLeagueJoinClosed(league)) {
-        setError('You cannot join a league that is in progress or has already started.');
+        showErrorPopup('You cannot join a league that is in progress or has already started.');
         return;
       }
 
       if ((league.member_ids || []).includes(user.id)) {
-        setError('You are already a member of this league')
+        showErrorPopup('You are already a member of this league')
         return
       }
 
       // Check if league is full using max_members field
       const maxMembers = league.max_members || 10
       if (league.member_ids.length >= maxMembers) {
-        setError(`League is full (${league.member_ids.length}/${maxMembers} members)`)
+        showErrorPopup(`League is full (${league.member_ids.length}/${maxMembers} members)`)
         return
       }
 
       const coins = await cachedCoinBalance(user.id)
       if (coins == null || coins < league.buy_in) {
-        setError('You don\'t have enough gems for this league')
+        showErrorPopup('You don\'t have enough gems for this league')
         return
       }
 
@@ -277,7 +274,7 @@ const JoinLeague: React.FC = () => {
 
       await completeLeagueJoin(league)
     } catch (error) {
-      setError(publicErrorMessage(error, 'Failed to join league'))
+      showErrorPopup(publicErrorMessage(error, 'Failed to join league'))
     } finally {
       setJoiningId(null)
       setLoading(false)
@@ -331,21 +328,10 @@ const JoinLeague: React.FC = () => {
         </button>
       </div>
 
-      {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-6">
-          {error}
-        </div>
-      )}
-
       {/* Create League Tab */}
       {activeTab === 'create' && (
         <div className="bg-white rounded-lg shadow-lg p-4 lg:p-6 border-2 border-royalBlue">
           <h2 className="text-xl lg:text-2xl font-bold mb-4 lg:mb-6 text-neutral-900">Create Your Own League</h2>
-          {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-4">
-              {error}
-            </div>
-          )}
           <form onSubmit={createLeague} noValidate className="space-y-4 lg:space-y-6">
             <div>
               <label htmlFor="leagueName" className="block text-sm font-medium text-neutral-700 mb-2">

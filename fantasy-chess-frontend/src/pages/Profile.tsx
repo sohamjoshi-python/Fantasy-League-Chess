@@ -5,6 +5,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
 import { resolveAvatarUrl } from '../lib/avatars'
 import { publicErrorMessage } from '../lib/publicError'
+import { showErrorPopup } from '../lib/errorPopup'
 import { prefetchUser, readView, writeProfile } from '../lib/viewCache'
 import { User } from '../types'
 import AvatarShop from '../components/AvatarShop'
@@ -29,11 +30,9 @@ const Profile: React.FC<ProfileProps> = ({ showOnlyShop = false, onCloseShop }) 
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [deleteConfirmText, setDeleteConfirmText] = useState('')
   const [deleting, setDeleting] = useState(false)
-  const [deleteError, setDeleteError] = useState('')
 
   const handleDeleteAccount = async () => {
     setDeleting(true)
-    setDeleteError('')
     try {
       const { error } = await supabase.functions.invoke('delete-account')
       if (error) {
@@ -43,7 +42,7 @@ const Profile: React.FC<ProfileProps> = ({ showOnlyShop = false, onCloseShop }) 
       await signOut().catch(() => {})
       navigate('/')
     } catch (err: unknown) {
-      setDeleteError(publicErrorMessage(err, 'Failed to delete account. Please try again or contact support.'))
+      showErrorPopup(publicErrorMessage(err, 'Failed to delete account. Please try again or contact support.'))
       setDeleting(false)
     }
   }
@@ -91,7 +90,7 @@ const Profile: React.FC<ProfileProps> = ({ showOnlyShop = false, onCloseShop }) 
         .neq('id', user?.id)
         .single()
       if (existing) {
-        setMessage('That username is already taken. Please choose another.');
+        showErrorPopup('That username is already taken. Please choose another.');
         setSaving(false)
         return
       }
@@ -113,9 +112,9 @@ const Profile: React.FC<ProfileProps> = ({ showOnlyShop = false, onCloseShop }) 
         writeProfile(user.id, next)
       }
     } else if (error.code === '23505' || (error.message && error.message.includes('duplicate key'))) {
-      setMessage('That username is already taken. Please choose another.')
+      showErrorPopup('That username is already taken. Please choose another.')
     } else {
-      setMessage('Error updating profile')
+      showErrorPopup('Error updating profile')
     }
     setSaving(false)
   }
@@ -211,7 +210,6 @@ const Profile: React.FC<ProfileProps> = ({ showOnlyShop = false, onCloseShop }) 
           type="button"
           onClick={() => {
             setDeleteConfirmText('')
-            setDeleteError('')
             setShowDeleteModal(true)
           }}
           className="inline-flex justify-center bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-md text-sm font-semibold transition-colors"
@@ -237,7 +235,6 @@ const Profile: React.FC<ProfileProps> = ({ showOnlyShop = false, onCloseShop }) 
               placeholder="DELETE"
               className="w-full px-3 py-2 border border-neutral-300 rounded-md focus:outline-none focus:ring-2 focus:ring-red-500 text-neutral-900 text-sm lg:text-base mb-4"
             />
-            {deleteError && <div className="text-red-600 text-sm mb-4">{deleteError}</div>}
             <div className="flex justify-end gap-3">
               <button
                 type="button"

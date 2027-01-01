@@ -23,6 +23,7 @@ import {
 } from '../lib/leagueStatus';
 import { calculatePlayerPrice } from '../types/coin-system';
 import { publicErrorMessage } from '../lib/publicError';
+import { showErrorPopup } from '../lib/errorPopup';
 import { notifyMarketplaceStartedIfNeeded, notifyMarketplaceTurnIfNeeded } from '../lib/marketplaceTurnEmail';
 import { useMarketplaceData } from '../hooks/useMarketplaceData';
 import { isAppBackgrounded, useAppResumeGeneration } from '../lib/appLifecycle';
@@ -114,7 +115,11 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
   const [loading, setLoading] = useState(false);
   const [scheduling, setScheduling] = useState(false);
   const [scheduleInput, setScheduleInput] = useState('');
-  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (dataError) showErrorPopup(dataError);
+  }, [dataError]);
+
   const onUpdateRef = useRef(onUpdate);
   onUpdateRef.current = onUpdate;
   const botProcessingRef = useRef(false);
@@ -643,7 +648,6 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
     
     try {
       setLoading(true);
-      setError(null);
 
       // Get all league members (users and bots) from leagues.member_ids
       const { data: leagueData, error: leagueError } = await supabase
@@ -659,7 +663,7 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
 
       if (!leagueData.member_ids || leagueData.member_ids.length < 2) {
         console.error('Not enough participants for snake draft. Need at least 2, got:', leagueData.member_ids?.length);
-        setError('Need at least 2 league members to start a snake draft');
+        showErrorPopup('Need at least 2 league members to start a snake draft');
         return;
       }
       
@@ -689,7 +693,7 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
       onUpdate();
     } catch {
       console.error('Failed to start marketplace');
-      setError('Failed to start marketplace');
+      showErrorPopup('Failed to start marketplace');
     } finally {
       setLoading(false);
     }
@@ -729,16 +733,15 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
     if (!isOwner || !user) return;
     try {
       setScheduling(true);
-      setError(null);
       let nextIso: string | null = null;
       if (dateYmd) {
         const latest = getMarketplaceAutoStartDate(league.start_date);
         if (dateYmd < earliestDraftScheduleDate()) {
-          setError('Pick today only if it is still before 10:00 AM Pacific. Otherwise pick a later date.');
+          showErrorPopup('Pick today only if it is still before 10:00 AM Pacific. Otherwise pick a later date.');
           return;
         }
         if (league.start_date && dateYmd > latest) {
-          setError('The draft date has to be at least a week before the league starts.');
+          showErrorPopup('The draft date has to be at least a week before the league starts.');
           return;
         }
         nextIso = draftOpensAt(dateYmd).toISOString();
@@ -752,7 +755,7 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
       if (saveError || !saved?.length) throw saveError || new Error('Schedule was not saved');
       onUpdate();
     } catch {
-      setError(dateYmd ? 'Could not save the draft schedule.' : 'Could not clear the draft schedule.');
+      showErrorPopup(dateYmd ? 'Could not save the draft schedule.' : 'Could not clear the draft schedule.');
     } finally {
       setScheduling(false);
     }
@@ -771,7 +774,6 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
 
     setLoading(true);
     try {
-      setError(null);
 
       // The server checks the turn, price, balance and roster, then advances the draft.
       const { data: buyData, error: buyError } = await supabase.rpc('buy_league_player', {
@@ -780,7 +782,7 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
       });
 
       if (buyError) {
-        setError(publicErrorMessage(buyError, 'Failed to buy player'));
+        showErrorPopup(publicErrorMessage(buyError, 'Failed to buy player'));
         refreshData();
         return;
       }
@@ -901,7 +903,7 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
       
     } catch {
       console.error('Error buying player');
-      setError('Failed to buy player');
+      showErrorPopup('Failed to buy player');
     } finally {
       setLoading(false);
     }
@@ -986,7 +988,7 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
       onUpdate();
     } catch (err) {
       console.error('Error advancing turn:', err);
-      setError('Failed to advance turn');
+      showErrorPopup('Failed to advance turn');
     } finally {
       setLoading(false);
     }
@@ -1029,7 +1031,6 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
     if (!user?.id || !league?.id || loading) return;
 
     setLoading(true);
-    setError(null);
     try {
       const { data, error: withdrawError } = await supabase.rpc('withdraw_from_marketplace_draft', {
         p_league_id: league.id,
@@ -1056,7 +1057,7 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
       await finishDraftAfterWithdrawal(remainingOrder, nextTurn, draftCompleted);
     } catch {
       console.error('Error leaving draft');
-      setError('Failed to leave the draft');
+      showErrorPopup('Failed to leave the draft');
     } finally {
       setLoading(false);
     }
@@ -1139,7 +1140,7 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
       onUpdate();
     } catch (err) {
       console.error('Error removing bot from draft:', err);
-      setError('Failed to remove bot from draft');
+      showErrorPopup('Failed to remove bot from draft');
     }
   };
 
@@ -1199,7 +1200,7 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
       showMarketplaceCompletionPopup();
     } catch (err) {
       console.error('Error finishing bot turn and closing marketplace:', err);
-      setError('Failed to finish bot turn');
+      showErrorPopup('Failed to finish bot turn');
     }
   };
 
@@ -1269,7 +1270,7 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
       onUpdate();
     } catch (err) {
       console.error('Error ending marketplace manually:', err);
-      setError('Failed to end marketplace');
+      showErrorPopup('Failed to end marketplace');
     } finally {
       setLoading(false);
     }
@@ -1427,11 +1428,6 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
                 </button>
               )}
             </div>
-            {error && (
-              <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded">
-                {error}
-              </div>
-        )}
           </div>
         )}
         
@@ -1620,13 +1616,6 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
 
       {/* User's Turn Actions */}
 
-      {/* Error Message */}
-      {(error || dataError) && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded mb-4">
-          {error || dataError}
-        </div>
-      )}
-
       {!marketplaceDraftCompleted && user?.id && !isUserInDraft && (league.marketplace_withdrawn_ids || []).includes(user.id) && (
         <div className="mb-4 p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded">
           You left the snake draft. Remaining coins stay on your balance for the regular marketplace after the draft ends.
@@ -1712,13 +1701,6 @@ export default function TurnBasedMarketplace({ league, onUpdate }: TurnBasedMark
       </div>
 
       {/* Turn History */}
-
-      {/* Error Message */}
-      {(error || dataError) && (
-        <div className="mb-4 p-3 bg-red-100 border border-red-400 text-red-700 rounded">
-          {error || dataError}
-        </div>
-      )}
 
       {/* Turn History */}
       <div>

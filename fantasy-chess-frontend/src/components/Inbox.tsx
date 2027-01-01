@@ -7,6 +7,8 @@ import { useNavigate } from 'react-router-dom';
 import { Bell, Check, Trash2, Calendar, Trophy, Users, Play, Award, UserX, UserPlus, Repeat } from 'lucide-react';
 import AppDialog, { DialogClose } from './ui/AppDialog';
 import { keepIfSame } from '../lib/keepIfSame';
+import { showErrorPopup } from '../lib/errorPopup';
+import { leagueBlockedReason } from '../lib/leagueAccess';
 import { inboxCacheKey, prefetchInbox, readView, writeInbox, type InboxCache } from '../lib/viewCache';
 
 interface InboxProps {
@@ -138,10 +140,16 @@ const Inbox: React.FC<InboxProps> = ({ isOpen, onClose }) => {
     }
   };
 
-  const openNotification = (notification: Notification) => {
+  const openNotification = async (notification: Notification) => {
     if (!notification.is_read) handleMarkAsRead(notification.id);
     const link = notification.data?.link;
     if (!link) return;
+    const leagueId = /^\/league\/([^/?#]+)/.exec(link)?.[1];
+    const blocked = leagueId && user ? await leagueBlockedReason(leagueId, user.id) : null;
+    if (blocked) {
+      showErrorPopup(blocked);
+      return;
+    }
     onClose();
     navigate(link);
   };

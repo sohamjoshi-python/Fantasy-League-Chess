@@ -14,6 +14,7 @@ import { TradeNotificationWithDetails } from '../types';
 import PlayerDetailModal from './PlayerDetailModal';
 import { addDaysToYmd, getOpenLineupMonday, getWeekStartMonday, leagueSeasonHasEndedLocal } from '../lib/calendarDate';
 import { publicErrorMessage } from '../lib/publicError';
+import { showErrorPopup } from '../lib/errorPopup';
 import { keepIfSame } from '../lib/keepIfSame';
 import { readView, writeView } from '../lib/viewCache';
 import { isAppBackgrounded, useAppResumeGeneration } from '../lib/appLifecycle';
@@ -130,7 +131,6 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
   const [userCoinBalance, setUserCoinBalance] = useState<number>(cachedMarket?.userCoinBalance ?? 0);
   const [coinsReady, setCoinsReady] = useState(Boolean(cachedMarket));
   const [loading, setLoading] = useState(!cachedMarket);
-  const [error, setError] = useState<string | null>(null);
   const [tradeBusy, setTradeBusy] = useState(false);
   const [buyingPlayer, setBuyingPlayer] = useState<{ player: ChessPlayer; price: number } | null>(null);
   const [sellingToMarketplace, setSellingToMarketplace] = useState<{ player: ChessPlayer; price: number } | null>(null);
@@ -160,7 +160,7 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
 
   const blockEndedLeagueAction = () => {
     if (!leagueEnded) return false;
-    setError('This league has ended. Player buying, selling, and trading are closed.');
+    showErrorPopup('This league has ended. Player buying, selling, and trading are closed.');
     setBuyingPlayer(null);
     setSellingToMarketplace(null);
     setShowTradeModal(false);
@@ -388,7 +388,7 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
       await loadUserCoinBalance();
       await loadPlayerTradeStatus();
     } catch (err) {
-      setError('Failed to load marketplace data');
+      showErrorPopup('Failed to load marketplace data');
       console.error(err);
     } finally {
       setLoading(false);
@@ -448,7 +448,7 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
       });
 
       if (buyError) {
-        setError(publicErrorMessage(buyError, 'Failed to purchase player'));
+        showErrorPopup(publicErrorMessage(buyError, 'Failed to purchase player'));
         await getOwnedPlayerIds();
         await loadData();
         return;
@@ -459,10 +459,9 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
         loadData(),
         Promise.resolve(onTeamUpdate?.()),
       ]);
-      setError(null);
     } catch (err) {
       console.error('Buy player error:', err);
-      setError('Failed to purchase player');
+      showErrorPopup('Failed to purchase player');
     }
   };
 
@@ -486,7 +485,6 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
     if (blockEndedLeagueAction()) return;
     setTradeBusy(true);
 
-    setError(null);
     try {
       const { error: sellError } = await supabase.rpc('sell_league_player', {
         p_league_id: leagueId,
@@ -494,7 +492,7 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
       });
 
       if (sellError) {
-        setError(publicErrorMessage(sellError, 'Failed to sell player to marketplace'));
+        showErrorPopup(publicErrorMessage(sellError, 'Failed to sell player to marketplace'));
         return;
       }
 
@@ -506,7 +504,7 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
       setSellingToMarketplace(null);
     } catch {
       console.error('Sell to Marketplace exception');
-      setError('Failed to sell player to marketplace');
+      showErrorPopup('Failed to sell player to marketplace');
     } finally {
       setTradeBusy(false);
       setLoading(false);
@@ -749,13 +747,6 @@ export default function Marketplace({ leagueId, onTeamUpdate }: MarketplaceProps
           </div>
         </div>
       </div>
-
-      {/* Error message */}
-      {error && (
-        <div className="mb-4 p-3 bg-red-100 border border-red-400 text-red-700 rounded">
-          {error}
-        </div>
-      )}
 
       {/* Tabs */}
       <div className="grid grid-cols-2 gap-1 mb-6 bg-gray-100 p-1 rounded-lg sm:flex">

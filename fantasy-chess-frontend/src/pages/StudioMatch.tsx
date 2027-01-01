@@ -3,8 +3,10 @@ import Confetti from 'react-confetti'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Copy, Info } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
+import BadLink from '../components/BadLink'
 import PlayerDetailModal from '../components/PlayerDetailModal'
 import { publicErrorMessage } from '../lib/publicError'
+import { showErrorPopup } from '../lib/errorPopup'
 import {
   STUDIO_AWARD_SECONDS,
   STUDIO_BID_SECONDS,
@@ -152,6 +154,8 @@ function Bench({
   )
 }
 
+const INVITE_CLOSED = 'This invite is no longer open.'
+
 export default function StudioMatch() {
   const { code = '' } = useParams()
   const navigate = useNavigate()
@@ -167,7 +171,7 @@ export default function StudioMatch() {
   const [players, setPlayers] = useState<ChessPlayer[]>([])
   const [loading, setLoading] = useState(true)
   useReleaseBoot(!((authLoading || loading) && !game))
-  const [error, setError] = useState('')
+  const [loadError, setLoadError] = useState({ message: INVITE_CLOSED, missing: true })
   const [bidText, setBidText] = useState('')
   const [bidError, setBidError] = useState('')
   const [now, setNow] = useState(() => Date.now())
@@ -191,7 +195,6 @@ export default function StudioMatch() {
     if (authLoading || !validCode) return
     let cancelled = false
     setLoading((was) => (gameRefHasRow.current ? was : true))
-    setError('')
     studioJoinGame(code)
       .then((row) => {
         if (!cancelled) setGame(row)
@@ -199,7 +202,12 @@ export default function StudioMatch() {
       .catch((err) => {
         if (!cancelled) {
           setGame(null)
-          setError(publicErrorMessage(err, 'This invite is no longer open.'))
+          // The server always sends a code when it turns someone away. A dropped connection has none.
+          const refused = Boolean(err?.code)
+          setLoadError({
+            message: publicErrorMessage(err, refused ? INVITE_CLOSED : 'Could not open this match.'),
+            missing: refused,
+          })
         }
       })
       .finally(() => {
@@ -349,11 +357,10 @@ export default function StudioMatch() {
   const startNextRound = async () => {
     if (!game) return
     setBusy(true)
-    setError('')
     try {
       setGame(await studioStartNextRound(game.id))
     } catch (err) {
-      setError(publicErrorMessage(err, 'Could not start the next round.'))
+      showErrorPopup(publicErrorMessage(err, 'Could not start the next round.'))
     } finally {
       setBusy(false)
     }
@@ -362,11 +369,10 @@ export default function StudioMatch() {
   const startMatch = async () => {
     if (!game) return
     setBusy(true)
-    setError('')
     try {
       setGame(await studioStartGame(game.id))
     } catch (err) {
-      setError(publicErrorMessage(err, 'Could not start the match.'))
+      showErrorPopup(publicErrorMessage(err, 'Could not start the match.'))
     } finally {
       setBusy(false)
     }
@@ -379,7 +385,7 @@ export default function StudioMatch() {
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1600)
     } catch {
-      setError('Could not copy the invite link.')
+      showErrorPopup('Could not copy the invite link.')
     }
   }
 
@@ -390,7 +396,7 @@ export default function StudioMatch() {
       await studioCancelLobby(game.id)
       navigate('/studio')
     } catch (err) {
-      setError(publicErrorMessage(err, 'Could not cancel this match.'))
+      showErrorPopup(publicErrorMessage(err, 'Could not cancel this match.'))
     } finally {
       setBusy(false)
     }
@@ -398,24 +404,17 @@ export default function StudioMatch() {
 
   const anotherMatch = async () => {
     setCreating(true)
-    setError('')
     try {
       const next = await studioCreateGame()
       navigate(studioMatchPath(next.code))
     } catch (err) {
-      setError(publicErrorMessage(err, 'Could not create another match.'))
+      showErrorPopup(publicErrorMessage(err, 'Could not create another match.'))
     } finally {
       setCreating(false)
     }
   }
 
-  if (!validCode) {
-    return (
-      <div className="mx-auto w-full max-w-lg px-4 py-16 text-center">
-        <h1 className="text-2xl font-bold text-neutral-900">This invite is no longer open.</h1>
-      </div>
-    )
-  }
+  if (!validCode) return <BadLink message={INVITE_CLOSED} />
 
   if ((authLoading || loading) && !game) {
     return (
@@ -425,23 +424,10 @@ export default function StudioMatch() {
     )
   }
 
-  if (!game) {
-    return (
-      <div className="mx-auto w-full max-w-lg px-4 py-16 text-center">
-        <h1 className="text-2xl font-bold text-neutral-900">This invite is no longer open.</h1>
-        {error ? <p className="mt-3 text-neutral-600">{error}</p> : null}
-      </div>
-    )
-  }
+  if (!game) return <BadLink message={loadError.message} missing={loadError.missing} />
 
   return (
     <div className="studio-table mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
-      {error ? (
-        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
-          {error}
-        </p>
-      ) : null}
-
       {game.phase === 'lobby' ? (
         <section className="mx-auto max-w-xl rounded-2xl border border-royalBlue/20 bg-white p-6 text-center shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-[0.22em] text-royalBlue">Seat reserved</p>

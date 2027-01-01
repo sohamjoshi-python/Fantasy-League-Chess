@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Calendar, Trophy, Users } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
+import BadLink from '../components/BadLink'
 import { supabase } from '../lib/supabase'
 import { League } from '../types'
 import { draftHasStarted, formatCalendarDate, isLeagueJoinClosed } from '../lib/leagueStatus'
 import { publicErrorMessage } from '../lib/publicError'
+import { showErrorPopup } from '../lib/errorPopup'
 import { isJoinCode, leagueJoinPath, PENDING_JOIN_KEY, rememberJoinPath } from '../lib/leagueJoinLink'
 
 const JoinInvite: React.FC = () => {
@@ -15,7 +17,7 @@ const JoinInvite: React.FC = () => {
   const [league, setLeague] = useState<League | null>(null)
   const [loadingLeague, setLoadingLeague] = useState(false)
   const [joining, setJoining] = useState(false)
-  const [error, setError] = useState('')
+  const [blocked, setBlocked] = useState<{ message: string; missing: boolean } | null>(null)
   const validCode = isJoinCode(code)
   const invitePath = validCode ? leagueJoinPath(code) : '/join-league'
 
@@ -30,18 +32,18 @@ const JoinInvite: React.FC = () => {
     let cancelled = false
     const load = async () => {
       setLoadingLeague(true)
-      setError('')
+      setBlocked(null)
       const { data, error: lookupError } = await supabase.rpc('lookup_league_by_join_code', {
         p_join_code: code.trim().toUpperCase(),
       })
       if (cancelled) return
       if (lookupError) {
-        setError(publicErrorMessage(lookupError, 'Could not open this invite.'))
+        setBlocked({ message: publicErrorMessage(lookupError, 'Could not open this invite.'), missing: false })
         setLeague(null)
       } else {
         const row = Array.isArray(data) ? data[0] : data
         setLeague((row as League) || null)
-        if (!row) setError('This invite link does not match a league.')
+        if (!row) setBlocked({ message: 'This invite link does not match a league.', missing: true })
       }
       setLoadingLeague(false)
     }
@@ -55,14 +57,13 @@ const JoinInvite: React.FC = () => {
   const joinLeague = async () => {
     if (!user || !league) return
     setJoining(true)
-    setError('')
     try {
       if (draftHasStarted(league)) {
-        setError('This league\'s draft has already started.')
+        showErrorPopup('This league\'s draft has already started.')
         return
       }
       if (isLeagueJoinClosed(league)) {
-        setError('You cannot join a league that is in progress or has already started.')
+        showErrorPopup('You cannot join a league that is in progress or has already started.')
         return
       }
       if ((league.member_ids || []).includes(user.id)) {
@@ -71,7 +72,7 @@ const JoinInvite: React.FC = () => {
       }
       const maxMembers = league.max_members || 10
       if ((league.member_ids || []).length >= maxMembers) {
-        setError(`League is full (${league.member_ids.length}/${maxMembers} members)`)
+        showErrorPopup(`League is full (${league.member_ids.length}/${maxMembers} members)`)
         return
       }
 
@@ -82,7 +83,7 @@ const JoinInvite: React.FC = () => {
         .single()
 
       if (!userData || userData.coins < league.buy_in) {
-        setError('You don\'t have enough gems for this league')
+        showErrorPopup('You don\'t have enough gems for this league')
         return
       }
 
@@ -96,23 +97,14 @@ const JoinInvite: React.FC = () => {
       sessionStorage.removeItem(PENDING_JOIN_KEY)
       navigate(`/league/${league.id}`)
     } catch (joinFailure) {
-      setError(publicErrorMessage(joinFailure, 'Failed to join league'))
+      showErrorPopup(publicErrorMessage(joinFailure, 'Failed to join league'))
     } finally {
       setJoining(false)
     }
   }
 
-  if (!validCode) {
-    return (
-      <div className="w-full max-w-lg mx-auto p-4 lg:p-6">
-        <div className="bg-white rounded-lg shadow-lg p-6 border-2 border-royalBlue text-center">
-          <h1 className="text-2xl font-bold text-neutral-900 mb-2">Invite link not valid</h1>
-          <p className="text-neutral-600 mb-4">Ask the league creator for a new link.</p>
-          <Link to="/join-league" className="text-royalBlue font-semibold">Browse leagues</Link>
-        </div>
-      </div>
-    )
-  }
+  if (!validCode) return <BadLink message="Invite link not valid. Ask the league creator for a new link." />
+  if (blocked) return <BadLink message={blocked.message} missing={blocked.missing} />
 
   if (authLoading || (user && loadingLeague)) {
     return (
@@ -179,11 +171,6 @@ const JoinInvite: React.FC = () => {
               <Calendar className="h-4 w-4 text-royalBlue" />
               <span>Starts {formatCalendarDate(league.start_date)}</span>
             </div>
-          </div>
-        )}
-        {error && (
-          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-4">
-            {error}
           </div>
         )}
         {league && alreadyMember ? (

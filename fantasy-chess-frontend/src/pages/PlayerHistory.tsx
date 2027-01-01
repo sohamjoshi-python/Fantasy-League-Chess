@@ -11,6 +11,7 @@ import { FinishPlacesChart, PointsByWeekChart } from '../components/PlayerTrendC
 import { keepIfSame } from '../lib/keepIfSame'
 import { readView, writeView } from '../lib/viewCache'
 import { useReleaseBoot } from '../lib/bootScreen'
+import BadLink from '../components/BadLink'
 
 type PlayerHistoryCache = {
   player: ChessPlayer
@@ -178,6 +179,7 @@ const PlayerHistory: React.FC = () => {
   const [finishes, setFinishes] = useState<TitledTuesdayFinish[]>(cachedHistory?.finishes ?? [])
   const [showAllFinishes, setShowAllFinishes] = useState(false)
   const [loading, setLoading] = useState(!cachedHistory)
+  const [loadFailed, setLoadFailed] = useState(false)
   useReleaseBoot(!loading)
   const [activeTab, setActiveTab] = useState<'overview' | 'finishes' | 'games'>('overview')
 
@@ -190,6 +192,7 @@ const PlayerHistory: React.FC = () => {
   const loadPlayerData = async () => {
     try {
       if (!cachedHistory) setLoading(true)
+      setLoadFailed(false)
       let playerData: ChessPlayer | null = null
 
       if (playerName && PLAYER_ID_PATTERN.test(playerName)) {
@@ -302,6 +305,7 @@ const PlayerHistory: React.FC = () => {
       }
     } catch (error) {
       console.error('Error loading player data:', error)
+      setLoadFailed(true)
     } finally {
       setLoading(false)
     }
@@ -331,19 +335,9 @@ const PlayerHistory: React.FC = () => {
   }
 
   if (!player) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <h2 className="text-2xl font-bold text-gray-900 mb-4">Player Not Found</h2>
-          <button
-            onClick={() => navigate(-1)}
-            className="text-royalBlue hover:text-blue-700"
-          >
-            Go Back
-          </button>
-        </div>
-      </div>
-    )
+    return loadFailed
+      ? <BadLink message="Could not load this player." missing={false} />
+      : <BadLink message="Player not found" />
   }
 
   const totalStats = weeklyPerformances.reduce(

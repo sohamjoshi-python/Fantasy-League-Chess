@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase'
 import { consumeAuthRedirect } from '../lib/consumeAuthRedirect'
 import { requestPasswordReset } from '../lib/authErrors'
 import { publicErrorMessage } from '../lib/publicError'
+import { closeErrorPopup, showErrorPopup } from '../lib/errorPopup'
 
 const ResetPassword: React.FC = () => {
   const [password, setPassword] = useState('')
@@ -13,7 +14,6 @@ const ResetPassword: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
   const [canSetPassword, setCanSetPassword] = useState(false)
   const [checkingSession, setCheckingSession] = useState(true)
@@ -51,17 +51,16 @@ const ResetPassword: React.FC = () => {
         if (sessionError || !session?.user) {
           setCanSetPassword(false)
           if (hadAuthError) {
-            setError(publicErrorMessage(errorDescription, 'This link is invalid or has expired. Request a new one below.'))
+            showErrorPopup(publicErrorMessage(errorDescription, 'This link is invalid or has expired. Request a new one below.'))
             window.history.replaceState(null, '', window.location.pathname)
           }
         } else {
           setCanSetPassword(true)
-          setError('')
         }
       } catch {
         if (!cancelled) {
           setCanSetPassword(false)
-          setError('Could not open this reset link. Request a new one below.')
+          showErrorPopup('Could not open this reset link. Request a new one below.')
         }
       } finally {
         if (!cancelled) setCheckingSession(false)
@@ -72,7 +71,7 @@ const ResetPassword: React.FC = () => {
       if (event === 'PASSWORD_RECOVERY' && session?.user) {
         setCanSetPassword(true)
         setCheckingSession(false)
-        setError('')
+        closeErrorPopup()
       }
     })
 
@@ -86,17 +85,16 @@ const ResetPassword: React.FC = () => {
 
   const handleSetPassword = async (e: React.FormEvent) => {
     e.preventDefault()
-    setError('')
     setLoading(true)
 
     if (password !== confirmPassword) {
-      setError('Passwords do not match')
+      showErrorPopup('Passwords do not match')
       setLoading(false)
       return
     }
 
     if (password.length < 6) {
-      setError('Password must be at least 6 characters long')
+      showErrorPopup('Password must be at least 6 characters long')
       setLoading(false)
       return
     }
@@ -115,7 +113,7 @@ const ResetPassword: React.FC = () => {
         navigate('/signin')
       }, 2500)
     } catch (err: unknown) {
-      setError(publicErrorMessage(err, 'Failed to reset password'))
+      showErrorPopup(publicErrorMessage(err, 'Failed to reset password'))
     } finally {
       setLoading(false)
     }
@@ -123,11 +121,10 @@ const ResetPassword: React.FC = () => {
 
   const handleRequestReset = async (e: React.FormEvent) => {
     e.preventDefault()
-    setError('')
     setLoading(true)
 
     if (!email.trim()) {
-      setError('Please enter your email address')
+      showErrorPopup('Please enter your email address')
       setLoading(false)
       return
     }
@@ -136,7 +133,7 @@ const ResetPassword: React.FC = () => {
       await requestPasswordReset(email)
       setResetEmailSent(true)
     } catch (err: unknown) {
-      setError(publicErrorMessage(err, 'Failed to send reset email'))
+      showErrorPopup(publicErrorMessage(err, 'Failed to send reset email'))
     } finally {
       setLoading(false)
     }
@@ -243,12 +240,6 @@ const ResetPassword: React.FC = () => {
                 </div>
               </div>
 
-              {error && (
-                <div className="p-3 bg-red-100 border border-red-400 text-red-700 rounded-lg" role="alert">
-                  {error}
-                </div>
-              )}
-
               <button
                 type="submit"
                 disabled={loading}
@@ -288,7 +279,6 @@ const ResetPassword: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setResetEmailSent(false)
-                  setError('')
                 }}
                 className="px-6 py-3 bg-royalBlue hover:bg-blue-700 text-white font-semibold rounded-lg shadow-lg transition-all duration-200"
               >
@@ -334,12 +324,6 @@ const ResetPassword: React.FC = () => {
                 required
               />
             </div>
-
-            {error && (
-              <div className="p-3 bg-red-100 border border-red-400 text-red-700 rounded-lg" role="alert">
-                {error}
-              </div>
-            )}
 
             <button
               type="submit"

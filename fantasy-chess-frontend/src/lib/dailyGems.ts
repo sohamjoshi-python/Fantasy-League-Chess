@@ -34,6 +34,23 @@ export async function claimDailyGems(userId: string): Promise<DailyGemClaim> {
   return claim
 }
 
+/** Adds the gems to the balance on screen before the server answers. Returns the new balance. */
+export function addGemsOnScreen(userId: string, amount: number): number | null {
+  const cached = readView<User>(`${userId}:profile`)
+  if (!cached || typeof cached.coins !== 'number') return null
+  const coins = cached.coins + amount
+  writeProfile(userId, { ...cached, coins })
+  return coins
+}
+
+/** Takes back gems that never arrived, unless a fresh balance has replaced them since. */
+export function removeGemsOnScreen(userId: string, amount: number, shown: number | null) {
+  const cached = readView<User>(`${userId}:profile`)
+  if (cached && shown !== null && cached.coins === shown) {
+    writeProfile(userId, { ...cached, coins: shown - amount })
+  }
+}
+
 const dismissedKey = (userId: string) => `flc-daily-gems-dismissed:${userId}`
 
 export function readDismissedDate(userId: string): string | null {

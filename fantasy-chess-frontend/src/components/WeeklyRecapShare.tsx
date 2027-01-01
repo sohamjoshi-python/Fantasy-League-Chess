@@ -11,6 +11,7 @@ import {
   recapRedditUrl,
   type WeeklyRecap,
 } from '../lib/weeklyRecap'
+import { showErrorPopup } from '../lib/errorPopup'
 
 type Props = {
   userId: string
@@ -42,7 +43,6 @@ function RedditLogo({ className }: { className?: string }) {
 
 const WeeklyRecapShare: React.FC<Props> = ({ userId, league, tuesdayDot, onClose }) => {
   const [recap, setRecap] = useState<WeeklyRecap | null>(null)
-  const [error, setError] = useState('')
   const [includeLeague, setIncludeLeague] = useState(false)
   const [imageBlob, setImageBlob] = useState<Blob | null>(null)
   const [imageUrl, setImageUrl] = useState('')
@@ -51,14 +51,15 @@ const WeeklyRecapShare: React.FC<Props> = ({ userId, league, tuesdayDot, onClose
   useEffect(() => {
     let cancelled = false
     setRecap(null)
-    setError('')
     fetchWeeklyRecap(userId, league, tuesdayDot)
       .then((data) => {
         if (!cancelled) setRecap(data)
       })
       .catch((loadError) => {
         console.error('Could not load weekly recap:', loadError)
-        if (!cancelled) setError('Could not load this week. Try again in a moment.')
+        if (cancelled) return
+        onClose()
+        showErrorPopup('Could not load this week. Try again in a moment.')
       })
     return () => {
       cancelled = true
@@ -163,83 +164,77 @@ const WeeklyRecapShare: React.FC<Props> = ({ userId, league, tuesdayDot, onClose
         </div>
 
         <div className="p-5 space-y-4">
-          {error ? (
-            <p className="text-sm text-red-600">{error}</p>
-          ) : (
-            <>
-              <div className="aspect-[16/9] w-full overflow-hidden rounded-lg bg-neutral-100">
-                {imageUrl && imageBlob ? (
-                  <img src={imageUrl} alt="Your weekly results card" className="h-full w-full object-cover" />
-                ) : (
-                  <div className="h-full w-full animate-pulse bg-neutral-200" />
-                )}
-              </div>
+          <div className="aspect-[16/9] w-full overflow-hidden rounded-lg bg-neutral-100">
+            {imageUrl && imageBlob ? (
+              <img src={imageUrl} alt="Your weekly results card" className="h-full w-full object-cover" />
+            ) : (
+              <div className="h-full w-full animate-pulse bg-neutral-200" />
+            )}
+          </div>
 
-              <label className="flex items-center gap-2 text-sm text-neutral-700 select-none">
-                <input
-                  type="checkbox"
-                  checked={includeLeague}
-                  onChange={(event) => setIncludeLeague(event.target.checked)}
-                  className="h-4 w-4 rounded border-neutral-300 text-royalBlue focus:ring-royalBlue"
-                />
-                Show league name
-              </label>
+          <label className="flex items-center gap-2 text-sm text-neutral-700 select-none">
+            <input
+              type="checkbox"
+              checked={includeLeague}
+              onChange={(event) => setIncludeLeague(event.target.checked)}
+              className="h-4 w-4 rounded border-neutral-300 text-royalBlue focus:ring-royalBlue"
+            />
+            Show league name
+          </label>
 
-              {canShareFile && (
-                <button
-                  type="button"
-                  onClick={() => void shareNative()}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#1e293b] px-4 py-3 font-semibold text-white shadow-lg transition-colors hover:bg-royalBlue"
-                >
-                  <Share2 className="h-4 w-4" />
-                  Share
-                </button>
-              )}
-
-              <div className="flex flex-wrap gap-2 [&>*]:flex-1 [&>*]:min-w-[8.5rem] [&>*]:whitespace-nowrap">
-                <button type="button" onClick={() => void copyText()} disabled={!recap} className={actionClass}>
-                  {copied === 'text' ? <Check className="h-4 w-4 text-green-600" /> : <Copy className="h-4 w-4" />}
-                  {copied === 'text' ? 'Copied' : 'Copy text'}
-                </button>
-                {canCopyImage && (
-                  <button type="button" onClick={() => void copyImage()} disabled={!imageBlob} className={actionClass}>
-                    {copied === 'image' ? <Check className="h-4 w-4 text-green-600" /> : <ImageIcon className="h-4 w-4" />}
-                    {copied === 'image' ? 'Copied' : 'Copy image'}
-                  </button>
-                )}
-                <button type="button" onClick={download} disabled={!imageBlob} className={actionClass}>
-                  <Download className="h-4 w-4" />
-                  Download
-                </button>
-                <a
-                  href={recap ? recapPostUrl(recap, includeLeague) : undefined}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`${actionClass} ${recap ? '' : 'pointer-events-none opacity-50'}`}
-                >
-                  <XLogo className="h-3.5 w-3.5" />
-                  Post on X
-                </a>
-                <a
-                  href={recap ? recapRedditUrl(recap, includeLeague) : undefined}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`${actionClass} ${recap ? '' : 'pointer-events-none opacity-50'}`}
-                >
-                  <RedditLogo className="h-4 w-4" />
-                  Reddit
-                </a>
-              </div>
-              <p className="text-xs text-neutral-500">
-                For Discord, copy the text or the image and paste it into any channel. To include the image on X,
-                attach the downloaded card to your post.
-              </p>
-
-              <pre className="whitespace-pre-wrap break-words rounded-lg border border-neutral-200 bg-neutral-50 p-4 font-sans text-sm leading-relaxed text-neutral-800">
-                {recap ? text : 'Loading your week...'}
-              </pre>
-            </>
+          {canShareFile && (
+            <button
+              type="button"
+              onClick={() => void shareNative()}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#1e293b] px-4 py-3 font-semibold text-white shadow-lg transition-colors hover:bg-royalBlue"
+            >
+              <Share2 className="h-4 w-4" />
+              Share
+            </button>
           )}
+
+          <div className="flex flex-wrap gap-2 [&>*]:flex-1 [&>*]:min-w-[8.5rem] [&>*]:whitespace-nowrap">
+            <button type="button" onClick={() => void copyText()} disabled={!recap} className={actionClass}>
+              {copied === 'text' ? <Check className="h-4 w-4 text-green-600" /> : <Copy className="h-4 w-4" />}
+              {copied === 'text' ? 'Copied' : 'Copy text'}
+            </button>
+            {canCopyImage && (
+              <button type="button" onClick={() => void copyImage()} disabled={!imageBlob} className={actionClass}>
+                {copied === 'image' ? <Check className="h-4 w-4 text-green-600" /> : <ImageIcon className="h-4 w-4" />}
+                {copied === 'image' ? 'Copied' : 'Copy image'}
+              </button>
+            )}
+            <button type="button" onClick={download} disabled={!imageBlob} className={actionClass}>
+              <Download className="h-4 w-4" />
+              Download
+            </button>
+            <a
+              href={recap ? recapPostUrl(recap, includeLeague) : undefined}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${actionClass} ${recap ? '' : 'pointer-events-none opacity-50'}`}
+            >
+              <XLogo className="h-3.5 w-3.5" />
+              Post on X
+            </a>
+            <a
+              href={recap ? recapRedditUrl(recap, includeLeague) : undefined}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${actionClass} ${recap ? '' : 'pointer-events-none opacity-50'}`}
+            >
+              <RedditLogo className="h-4 w-4" />
+              Reddit
+            </a>
+          </div>
+          <p className="text-xs text-neutral-500">
+            For Discord, copy the text or the image and paste it into any channel. To include the image on X,
+            attach the downloaded card to your post.
+          </p>
+
+          <pre className="whitespace-pre-wrap break-words rounded-lg border border-neutral-200 bg-neutral-50 p-4 font-sans text-sm leading-relaxed text-neutral-800">
+            {recap ? text : 'Loading your week...'}
+          </pre>
         </div>
     </AppDialog>
   )

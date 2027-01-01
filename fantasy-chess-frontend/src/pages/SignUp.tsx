@@ -6,6 +6,7 @@ import logo from '../assets/fantasy-league-chess-logo-updated.png'
 import { getBrandName } from '../utils/browserDetection';
 import { ACCOUNT_EXISTS_MESSAGE, isAccountExistsError } from '../lib/authErrors';
 import { publicErrorMessage } from '../lib/publicError';
+import { showErrorPopup } from '../lib/errorPopup';
 import { safeReturnPath } from '../lib/leagueJoinLink';
 import { trackSignUp } from '../lib/googleAnalytics';
 
@@ -15,7 +16,6 @@ const SignUp: React.FC = () => {
   const [displayName, setDisplayName] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
   const [showTerms, setShowTerms] = useState(false)
   const [resendNote, setResendNote] = useState('')
@@ -40,19 +40,18 @@ const SignUp: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setError('')
     setAccountExists(false)
     setLoading(true)
 
     // Validation
     if (password.length < 6) {
-      setError('Password must be at least 6 characters long')
+      showErrorPopup('Password must be at least 6 characters long')
       setLoading(false)
       return
     }
 
     if (!displayName.trim()) {
-      setError('Display name is required')
+      showErrorPopup('Display name is required')
       setLoading(false)
       return
     }
@@ -68,7 +67,7 @@ const SignUp: React.FC = () => {
     } catch (error: unknown) {
       const exists = isAccountExistsError(error)
       setAccountExists(exists)
-      setError(exists ? ACCOUNT_EXISTS_MESSAGE : publicErrorMessage(error, 'Failed to create account'))
+      showErrorPopup(exists ? ACCOUNT_EXISTS_MESSAGE : publicErrorMessage(error, 'Failed to create account'))
       if (exists) {
         emailRef.current?.focus()
       }
@@ -180,7 +179,6 @@ const SignUp: React.FC = () => {
                     setEmail(e.target.value)
                     if (accountExists) {
                       setAccountExists(false)
-                      setError('')
                     }
                   }}
                   aria-invalid={accountExists ? true : false}
@@ -218,21 +216,17 @@ const SignUp: React.FC = () => {
                 </div>
               </div>
 
-              {error && (
-                <div id="signup-error" className="p-3 bg-red-100 border border-red-400 text-red-700 rounded-lg" role="alert">
-                  <p>{error}</p>
-                  {accountExists ? (
-                    <p className="mt-2 text-sm">
-                      <Link to={signInPath} className="font-semibold underline">
-                        Sign in
-                      </Link>
-                      {' · '}
-                      <Link to={resetPath} className="font-semibold underline">
-                        Reset password
-                      </Link>
-                    </p>
-                  ) : null}
-                </div>
+              {accountExists && (
+                <p className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-neutral-700">
+                  Already have an account?{' '}
+                  <Link to={signInPath} className="font-semibold underline">
+                    Sign in
+                  </Link>
+                  {' · '}
+                  <Link to={resetPath} className="font-semibold underline">
+                    Reset password
+                  </Link>
+                </p>
               )}
 
               <button

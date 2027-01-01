@@ -16,6 +16,9 @@ import AuthRedirect from './components/AuthRedirect';
 import ProtectedRoute from './components/ProtectedRoute';
 import { LoadingSpinner } from './components/ui/LoadingSpinner';
 import { markAppReady } from './lib/bootScreen';
+import { recordPage } from './lib/pageHistory';
+import ErrorPopup from './components/ErrorPopup';
+import NotFound from './pages/NotFound';
 
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const JoinLeague = lazy(() => import('./pages/JoinLeague'))
@@ -88,6 +91,16 @@ function GoogleAnalyticsPageViews() {
   return null
 }
 
+function PageRecorder() {
+  const { pathname } = useLocation()
+
+  useEffect(() => {
+    recordPage(pathname)
+  }, [pathname])
+
+  return null
+}
+
 function BootGate() {
   const { loading, user } = useAuth()
   const { pathname } = useLocation()
@@ -124,6 +137,7 @@ function App() {
   return (
     <Router>
       <BootGate />
+      <PageRecorder />
       <GoogleAnalyticsPageViews />
       <AuthLinkHandler />
       <PwaLinkCapture />
@@ -157,6 +171,7 @@ function App() {
             <Route path="/player/:playerName" element={<ProtectedRoute><PlayerHistory /></ProtectedRoute>} />
             <Route path="/studio" element={<StudioLobby />} />
             <Route path="/studio/:code" element={<StudioMatch />} />
+            <Route path="*" element={<NotFound />} />
           </Routes>
           </Suspense>
         </main>
@@ -166,6 +181,7 @@ function App() {
           <PwaSetup />
         </div>
       </div>
+      <ErrorPopup />
       <Analytics />
       <SpeedInsights />
     </Router>

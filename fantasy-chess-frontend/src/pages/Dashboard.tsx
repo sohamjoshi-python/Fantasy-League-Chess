@@ -13,6 +13,7 @@ import { DashboardPageSkeleton, PointBreakdownSkeleton, SkeletonBlock } from '..
 import { addDaysToYmd, compareCalendarDates, getLocalDateString, getOpenLineupMonday, getWeekStartMonday } from '../lib/calendarDate'
 import { formatRecapDate } from '../lib/weeklyRecap'
 import { keepIfSame } from '../lib/keepIfSame'
+import { showErrorPopup } from '../lib/errorPopup'
 import { formatCalendarDate } from '../lib/leagueStatus'
 import { readView, startLeaguesQuery, writeView } from '../lib/viewCache'
 import { useReleaseBoot } from '../lib/bootScreen'
@@ -137,7 +138,10 @@ const Dashboard: React.FC = () => {
       setPlayerBreakdown(keepIfSame(data))
       lastLoadedBreakdownKey.current = breakdownKey
     } catch (e: any) {
-      if (!background) setBreakdownError('Could not load point breakdown')
+      if (!background) {
+        setBreakdownError('Could not load point breakdown')
+        showErrorPopup('Could not load point breakdown')
+      }
     } finally {
       if (!background) setBreakdownLoading(false)
     }
@@ -647,7 +651,7 @@ const Dashboard: React.FC = () => {
             {((!weeksReady || breakdownLoading) && playerBreakdown.early.length === 0 && playerBreakdown.late.length === 0) ? (
               <PointBreakdownSkeleton />
             ) : breakdownError ? (
-              <div className="text-red-600">{breakdownError}</div>
+              <div className="text-neutral-600">{breakdownError}</div>
             ) : (playerBreakdown.early.length > 0 || playerBreakdown.late.length > 0) ? (
               <div className="space-y-6">
                 {/* Early Round */}

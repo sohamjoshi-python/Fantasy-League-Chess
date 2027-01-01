@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { CHESS_PLAYER_COLUMNS, LINEUP_COLUMNS, supabase, TEAM_COLUMNS, tuesdayGamesImported } from '../lib/supabase'
+import { showErrorPopup } from '../lib/errorPopup'
 import { League, Lineup, ChessPlayer, Bot } from '../types'
 import { addDaysToYmd, compareCalendarDates, getLeagueLineupWeekBounds, getLocalDateString, getOpenLineupMonday, getWeekStartMonday, leagueSeasonHasEndedLocal, mondayYmdToTuesdayDot } from '../lib/calendarDate'
 import { keepIfSame } from '../lib/keepIfSame'
@@ -41,7 +42,9 @@ import WeeklyRecapShare from '../components/WeeklyRecapShare';
 import { ButtonSpinner, LeaguePageSkeleton, PointBreakdownSkeleton, SkeletonBlock } from '../components/ui/LoadingSpinner';
 import { useReleaseBoot } from '../lib/bootScreen';
 import { isAppBackgrounded, useAppResumeGeneration } from '../lib/appLifecycle';
-import { readView, writeView } from '../lib/viewCache';
+import { forgetView, readView, writeView } from '../lib/viewCache';
+import { LEAGUE_NOT_FOUND, NOT_A_MEMBER, isMissingRow } from '../lib/leagueAccess';
+import BadLink from '../components/BadLink';
 import { leagueJoinUrl } from '../lib/leagueJoinLink'
 import HeadToHeadCard from '../components/HeadToHeadCard'
 import { loadHeadToHeadCard, type HeadToHeadCardData } from '../lib/headToHead'
@@ -596,7 +599,9 @@ const LeaguePage: React.FC = () => {
     return () => { cancel = true }
   }, [leagueId, user?.id, authLoading])
   const [detailsLoading, setDetailsLoading] = useState(!cachedLeague)
-  const [error, setError] = useState('')
+  const [blocked, setBlocked] = useState<{ message: string; missing: boolean } | null>(null)
+  // Set while this user deletes or leaves the league, so the live refresh does not report it as missing.
+  const leavingRef = useRef(false)
   const [selectedPlayerForModal, setSelectedPlayerForModal] = useState<ChessPlayer | null>(null)
 
   // Lineup editing state
@@ -636,7 +641,6 @@ const LeaguePage: React.FC = () => {
   const [botLoading, setBotLoading] = useState(false)
   const [showAddBotModal, setShowAddBotModal] = useState(false)
   const [botName, setBotName] = useState('')
-  const [botNameError, setBotNameError] = useState('')
 
   useEffect(() => {
     const onVisible = () => {
@@ -682,7 +686,10 @@ const LeaguePage: React.FC = () => {
       const data = await fetchLineupPlayerBreakdownByRounds(user.id, league.id, selectedWeek.replace(/\./g, '-'))
       setPlayerBreakdown(keepIfSame(data))
     } catch (e) {
-      if (!background) setBreakdownError('Could not load point breakdown')
+      if (!background) {
+        setBreakdownError('Could not load point breakdown')
+        showErrorPopup('Could not load point breakdown')
+      }
     } finally {
       if (!background) setBreakdownLoading(false)
     }
@@ -738,7 +745,10 @@ const LeaguePage: React.FC = () => {
         setSelectedUserBreakdown(data)
       } catch (e) {
         console.error('Could not load selected user breakdown:', e)
-        if (!cancelled) setSelectedUserBreakdownError('Could not load score breakdown')
+        if (!cancelled) {
+          setSelectedUserBreakdownError('Could not load score breakdown')
+          showErrorPopup('Could not load score breakdown')
+        }
       } finally {
         if (!cancelled) setSelectedUserBreakdownLoading(false)
       }
@@ -757,7 +767,7 @@ const LeaguePage: React.FC = () => {
         const { error: payoutError } = await supabase.rpc('process_league_payouts');
         if (payoutError) {
           console.error('Failed to process league payouts:', payoutError);
-          setError('Failed to process league payout.');
+          showErrorPopup('Failed to process league payout.');
           return;
         }
 
@@ -770,6 +780,7 @@ const LeaguePage: React.FC = () => {
   useEffect(() => {
     if (leagueId && user) {
       const generation = ++loadGeneration.current
+      setBlocked(null)
       const cached = readView<LeagueCache>(`${user.id}:league:${leagueId}`)
       if (cached) {
         setLeague(cached.league)
@@ -782,7 +793,6 @@ const LeaguePage: React.FC = () => {
         setSelectedLineupPlayers(cached.currentLineup?.player_ids || [])
         setInitialLoading(false)
         setDetailsLoading(false)
-        setError('')
       } else {
         setLeague(null)
         setTeamPlayers([])
@@ -834,7 +844,7 @@ const LeaguePage: React.FC = () => {
     if (isEditingLineup && !isLineupChangeAllowed()) {
       setIsEditingLineup(false)
       setSelectedLineupPlayers(currentLineup?.player_ids || [])
-      setError(lineupChangeBlockedMessage())
+      showErrorPopup(lineupChangeBlockedMessage())
     }
   }, [isEditingLineup, currentLineup])
 
@@ -842,7 +852,7 @@ const LeaguePage: React.FC = () => {
     if (isEditingLineup && league?.end_date && leagueSeasonHasEndedLocal(league.end_date)) {
       setIsEditingLineup(false)
       setSelectedLineupPlayers(currentLineup?.player_ids || [])
-      setError('This league has ended. Lineups can no longer be changed.')
+      showErrorPopup('This league has ended. Lineups can no longer be changed.')
     }
   }, [isEditingLineup, league?.end_date, currentLineup])
 
@@ -884,10 +894,16 @@ const LeaguePage: React.FC = () => {
         .eq('id', leagueId)
         .single()
 
+      if (leavingRef.current || (generation !== undefined && generation !== loadGeneration.current)) return
+
       if (leagueError || !leagueData) {
         console.error('loadLeagueData - league error:', leagueError)
-        setError('League not found')
-        return
+        if (isMissingRow(leagueError)) {
+          forgetView(`${user.id}:league:${leagueId}`)
+          setBlocked({ message: LEAGUE_NOT_FOUND, missing: true })
+          return
+        }
+        throw leagueError || new Error('League did not load')
       }
 
       let leagueRow = leagueData as League
@@ -895,8 +911,8 @@ const LeaguePage: React.FC = () => {
       const isMember =
         memberIds.includes(user.id) || leagueRow.creator_id === user.id
       if (!isMember) {
-        setError('You are not a member of this league.')
-        setLeague(null)
+        forgetView(`${user.id}:league:${leagueId}`)
+        setBlocked({ message: NOT_A_MEMBER, missing: true })
         return
       }
 
@@ -1038,8 +1054,9 @@ const LeaguePage: React.FC = () => {
 
     } catch (error) {
       console.error('Error loading league data:', error)
-      if (!(user && leagueId && readView(`${user.id}:league:${leagueId}`))) {
-        setError('Failed to load league data')
+      // A failed background refresh leaves the league that is already on screen alone.
+      if (generation !== undefined && generation === loadGeneration.current && !readView(`${user.id}:league:${leagueId}`)) {
+        setBlocked({ message: 'Failed to load league data', missing: false })
       }
     } finally {
       setLoading(false)
@@ -1226,14 +1243,14 @@ const LeaguePage: React.FC = () => {
     if (leagueSeasonHasEndedLocal(league.end_date)) {
       setIsEditingLineup(false)
       setSelectedLineupPlayers(currentLineup?.player_ids || [])
-      setError('This league has ended. Lineups can no longer be changed.')
+      showErrorPopup('This league has ended. Lineups can no longer be changed.')
       return
     }
 
     if (!isLineupChangeAllowed()) {
       setIsEditingLineup(false)
       setSelectedLineupPlayers(currentLineup?.player_ids || [])
-      setError(lineupChangeBlockedMessage())
+      showErrorPopup(lineupChangeBlockedMessage())
       return
     }
 
@@ -1241,14 +1258,14 @@ const LeaguePage: React.FC = () => {
     // forward from a previously scored lineup template.
     const dedupedPlayerIds = Array.from(new Set(selectedLineupPlayers))
     if (dedupedPlayerIds.length !== selectedLineupPlayers.length) {
-      setError('You cannot select the same player more than once in your lineup.');
+      showErrorPopup('You cannot select the same player more than once in your lineup.');
       return;
     }
 
     const teamPlayerIds = new Set(teamPlayers.map(player => player.id))
     const uniquePlayerIds = dedupedPlayerIds.filter(id => teamPlayerIds.has(id));
     if (uniquePlayerIds.length < 1) {
-      setError('Select at least one player from your current team.');
+      showErrorPopup('Select at least one player from your current team.');
       return;
     }
 
@@ -1270,7 +1287,7 @@ const LeaguePage: React.FC = () => {
 
         if (existingLineupError) {
           console.error('Failed to load lineup')
-          setError('Failed to load lineup')
+          showErrorPopup('Failed to load lineup')
           return
         }
         savedId = existingLineup?.id || ''
@@ -1288,7 +1305,7 @@ const LeaguePage: React.FC = () => {
 
         if (updateError) {
           console.error('Failed to update lineup')
-          setError('Failed to update lineup')
+          showErrorPopup('Failed to update lineup')
           return
         }
       } else {
@@ -1307,7 +1324,7 @@ const LeaguePage: React.FC = () => {
           .single()
         if (insertError) {
           console.error('Failed to save lineup')
-          setError('Failed to save lineup');
+          showErrorPopup('Failed to save lineup');
           return;
         }
         savedId = inserted?.id || ''
@@ -1327,7 +1344,7 @@ const LeaguePage: React.FC = () => {
       setIsEditingLineup(false)
     } catch {
       console.error('Error saving lineup')
-      setError('Failed to save lineup')
+      showErrorPopup('Failed to save lineup')
     } finally {
       setSavingLineup(false)
     }
@@ -1345,23 +1362,22 @@ const LeaguePage: React.FC = () => {
   // Bot management functions
   const handleAddBot = async () => {
     if (!league || !botName.trim()) {
-      setBotNameError('Please enter a bot name')
+      showErrorPopup('Please enter a bot name')
       return
     }
 
     if (leagueSeasonHasStartedLocal(league.start_date)) {
-      setBotNameError('Bots cannot be added after the league has started')
+      showErrorPopup('Bots cannot be added after the league has started')
       return
     }
 
     if (bot) {
-      setBotNameError('League already has a bot')
+      showErrorPopup('League already has a bot')
       return
     }
 
     try {
       setBotLoading(true)
-      setBotNameError('')
 
       const { success, bot: newBot } = await createBot(league.id, botName.trim())
       
@@ -1411,11 +1427,11 @@ const LeaguePage: React.FC = () => {
         await loadLeagueData()
       } else {
         console.error('Failed to create bot')
-        setBotNameError('Failed to create bot')
+        showErrorPopup('Failed to create bot')
       }
     } catch {
       console.error('Failed to create bot')
-      setBotNameError('Failed to create bot')
+      showErrorPopup('Failed to create bot')
     } finally {
       setBotLoading(false)
     }
@@ -1424,7 +1440,7 @@ const LeaguePage: React.FC = () => {
   const handleRemoveBot = async () => {
     if (!league || !bot) return
     if (leagueSeasonHasStartedLocal(league.start_date)) {
-      setError('Bots cannot be removed after the league has started.')
+      showErrorPopup('Bots cannot be removed after the league has started.')
       return
     }
 
@@ -1712,11 +1728,12 @@ const LeaguePage: React.FC = () => {
   const handleDeleteLeague = async () => {
     if (!league || !isOwner) return;
     if (leagueSeasonHasStartedLocal(league.start_date) || leagueSeasonHasEndedLocal(league.end_date)) {
-      setError('Leagues cannot be deleted after they have started.');
+      showErrorPopup('Leagues cannot be deleted after they have started.');
       return;
     }
     if (!window.confirm('Are you sure you want to delete this league? This cannot be undone.')) return;
     setLoading(true);
+    leavingRef.current = true;
     try {
       const { error: rpcError } = await supabase.rpc('delete_league_clean', {
         league_uuid: league.id
@@ -1759,7 +1776,8 @@ const LeaguePage: React.FC = () => {
       navigate('/dashboard');
     } catch (err) {
       console.error('Delete league error');
-      setError('Failed to delete league');
+      leavingRef.current = false;
+      showErrorPopup('Failed to delete league');
     } finally {
       setLoading(false);
     }
@@ -1770,7 +1788,7 @@ const LeaguePage: React.FC = () => {
     if (!league || !user || isOwner) return;
     if (!user.id) return;
     if (leagueSeasonHasStartedLocal(league.start_date)) {
-      setError('You cannot leave a league after it has started.');
+      showErrorPopup('You cannot leave a league after it has started.');
       return;
     }
     if (!window.confirm('Are you sure you want to leave this league?')) return;
@@ -1786,7 +1804,7 @@ const LeaguePage: React.FC = () => {
     if (!isOwner && user.id !== userIdToRemove) return;
 
     if (leagueSeasonHasStartedLocal(league.start_date)) {
-      setError(
+      showErrorPopup(
         user.id === userIdToRemove
           ? 'You cannot leave a league after it has started.'
           : 'Players cannot be removed after the league has started.'
@@ -1801,6 +1819,7 @@ const LeaguePage: React.FC = () => {
     if (!window.confirm(confirmMessage)) return;
     
     setLoading(true);
+    leavingRef.current = user.id === userIdToRemove;
     try {
       // First, update the league's member_ids (while user is still a member)
       const updatedMemberIds = (league.member_ids || []).filter(
@@ -1838,7 +1857,8 @@ const LeaguePage: React.FC = () => {
         .eq('id', league.id);
       if (leaguesError) {
         console.error('Error updating leagues.member_ids');
-        setError('Failed to update league members');
+        leavingRef.current = false;
+        showErrorPopup('Failed to update league members');
         setLoading(false);
         return;
       }
@@ -1851,7 +1871,8 @@ const LeaguePage: React.FC = () => {
         .eq('user_id', userIdToRemove);
       if (teamsError) {
         console.error('Error deleting team');
-        setError('Failed to delete team');
+        leavingRef.current = false;
+        showErrorPopup('Failed to delete team');
         setLoading(false);
         return;
       }
@@ -1864,7 +1885,8 @@ const LeaguePage: React.FC = () => {
         .eq('user_id', userIdToRemove);
       if (lineupsError) {
         console.error('Error deleting lineups');
-        setError('Failed to delete lineups');
+        leavingRef.current = false;
+        showErrorPopup('Failed to delete lineups');
         setLoading(false);
         return;
       }
@@ -1878,30 +1900,17 @@ const LeaguePage: React.FC = () => {
       }
     } catch (err) {
       console.error('Unexpected error in removeUserFromLeague');
-      setError('Something went wrong. Please try again.');
+      leavingRef.current = false;
+      showErrorPopup('Something went wrong. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  if (initialLoading || authLoading || waitingForHeadToHead) {
+  if (blocked) return <BadLink message={blocked.message} missing={blocked.missing} />
+
+  if (initialLoading || authLoading || waitingForHeadToHead || !league) {
     return <LeaguePageSkeleton />
-  }
-
-  if (error) {
-    return (
-      <div className="text-center py-16">
-        <div className="text-red-600 text-xl">{error}</div>
-      </div>
-    )
-  }
-
-  if (!league) {
-  return (
-      <div className="text-center py-16">
-        <div className="text-red-600 text-xl">League not found</div>
-      </div>
-    )
   }
 
   const teamBuildingComplete = isTeamBuildingComplete(league)
@@ -1952,20 +1961,6 @@ const LeaguePage: React.FC = () => {
 
   return (
     <>
-      {error && (
-        <div className="fixed inset-0 flex items-center justify-center z-50">
-          <div className="bg-white border border-red-300 rounded-lg shadow-lg p-6 max-w-sm w-full text-center z-50">
-            <p className="text-red-700 font-semibold mb-4">{error}</p>
-            <button
-              className="bg-royalBlue text-white px-4 py-2 rounded"
-              onClick={() => setError('')}
-            >
-              Close
-            </button>
-          </div>
-          <div className="fixed inset-0 bg-black opacity-30 z-40"></div>
-        </div>
-      )}
       <div className="main-content">
         <div className="w-full max-w-6xl mx-auto bg-white min-h-screen p-4 lg:p-6">
           {/* League Header */}
@@ -2362,7 +2357,7 @@ const LeaguePage: React.FC = () => {
                       type="button"
                       onClick={() => {
                         if (!isLineupChangeAllowed()) {
-                          setError(lineupChangeBlockedMessage());
+                          showErrorPopup(lineupChangeBlockedMessage());
                           return;
                         }
                         setIsEditingLineup(true);
@@ -2495,7 +2490,7 @@ const LeaguePage: React.FC = () => {
                 {((!weeksReady || breakdownLoading) && !(playerBreakdown?.early?.length || playerBreakdown?.late?.length)) ? (
                   <PointBreakdownSkeleton />
                 ) : breakdownError ? (
-                  <div className="text-red-600">{breakdownError}</div>
+                  <div className="text-neutral-600">{breakdownError}</div>
                 ) : (playerBreakdown && (playerBreakdown.early?.length > 0 || playerBreakdown.late?.length > 0)) ? (
                   <div className="space-y-6">
                     {/* Early Round */}
@@ -2709,7 +2704,7 @@ const LeaguePage: React.FC = () => {
                     {selectedUserBreakdownLoading ? (
                       <PointBreakdownSkeleton />
                     ) : selectedUserBreakdownError ? (
-                      <div className="text-red-600">{selectedUserBreakdownError}</div>
+                      <div className="text-neutral-600">{selectedUserBreakdownError}</div>
                     ) : selectedUserBreakdown.early.length > 0 || selectedUserBreakdown.late.length > 0 ? (
                       <div className="space-y-5">
                         {selectedUserBreakdown.early.length > 0 && (
@@ -2814,7 +2809,6 @@ const LeaguePage: React.FC = () => {
                       onClick={() => {
                         setShowAddBotModal(false)
                         setBotName('')
-                        setBotNameError('')
                       }}
                       className="text-neutral-400 hover:text-neutral-600 transition-colors"
                     >
@@ -2833,15 +2827,11 @@ const LeaguePage: React.FC = () => {
                         value={botName}
                         onChange={(e) => {
                           setBotName(e.target.value)
-                          setBotNameError('')
                         }}
                         placeholder="Enter bot name..."
                         className="w-full px-3 py-2 border border-neutral-300 rounded-md focus:outline-none focus:ring-2 focus:ring-royalBlue text-neutral-900 placeholder-neutral-500"
                         disabled={botLoading}
                       />
-                      {botNameError && (
-                        <p className="text-red-600 text-sm mt-1">{botNameError}</p>
-                      )}
                     </div>
 
                     <div className="bg-blue-50 rounded-lg p-4 border border-blue-200">
@@ -2868,7 +2858,6 @@ const LeaguePage: React.FC = () => {
                         onClick={() => {
                           setShowAddBotModal(false)
                           setBotName('')
-                          setBotNameError('')
                         }}
                         className="flex-1 bg-neutral-600 hover:bg-neutral-700 text-white px-4 py-2 rounded-lg font-medium shadow-lg transition-colors"
                         disabled={botLoading}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
+import { showErrorPopup } from '../lib/errorPopup'
 import {
   canUseWebPush,
   disablePushNotifications,
@@ -87,7 +88,7 @@ export default function PwaSetup() {
       setSubscribed(true)
       setMessage('Notifications are on. The same updates as the bell will also reach your lock screen, plus a Monday lineup reminder.')
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Could not turn on reminders.')
+      showErrorPopup(error instanceof Error ? error.message : 'Could not turn on reminders.')
     } finally {
       setBusy(false)
     }
@@ -101,7 +102,7 @@ export default function PwaSetup() {
       setSubscribed(false)
       setMessage('App notifications are off.')
     } catch {
-      setMessage('Could not turn off reminders.')
+      showErrorPopup('Could not turn off reminders.')
     } finally {
       setBusy(false)
     }
