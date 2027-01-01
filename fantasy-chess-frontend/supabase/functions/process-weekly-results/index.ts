@@ -88,6 +88,39 @@ function teamHasRoster(playerIds: unknown): boolean {
   return Array.isArray(playerIds) && playerIds.length > 0
 }
 
+type WeeklyEmailKind = 'results' | 'roster'
+
+/**
+ * Reserves this person's email for the week. False means it already went out, or the
+ * reservation could not be saved. Either way nothing is sent: a missed recap is better
+ * than a repeat.
+ */
+async function claimWeeklyEmail(supabase: any, weekDate: string, kind: WeeklyEmailKind, userId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('weekly_email_sends')
+    .upsert(
+      { week_date: weekDate, kind, user_id: userId },
+      { onConflict: 'week_date,kind,user_id', ignoreDuplicates: true },
+    )
+    .select('user_id')
+  if (error) {
+    logServerError('weekly-email-claim', error)
+    return false
+  }
+  return (data || []).length > 0
+}
+
+/** Lets a later run retry after the mailer reported that the email did not go out. */
+async function releaseWeeklyEmail(supabase: any, weekDate: string, kind: WeeklyEmailKind, userId: string) {
+  const { error } = await supabase
+    .from('weekly_email_sends')
+    .delete()
+    .eq('week_date', weekDate)
+    .eq('kind', kind)
+    .eq('user_id', userId)
+  if (error) logServerError('weekly-email-release', error)
+}
+
 function createRosterReminderEmail(user: any, emptyLeagues: any[]) {
   const displayName = user.username || user.email?.split('@')[0] || 'there'
   const leagues = emptyLeagues.filter((league) => league?.id)
@@ -370,6 +403,8 @@ serve(async (req) => {
     }
 
     let emailsSent = 0
+    let emailsSkipped = 0
+    let emailsFailed = 0
     try {
       const { data: lineupsWithResults, error: lineupsError } = await supabase
         .from('lineups')
@@ -394,32 +429,11 @@ serve(async (req) => {
         throw inSeasonError
       }
 
-      const lineupLeagueIds = uniqueIds((lineupsWithResults || []).map((lineup) => lineup.league_id))
-      const leagueIds = uniqueIds([
-        ...lineupLeagueIds,
-        ...(inSeasonLeagues || []).map((league) => league.id),
-      ])
+      // Saving a lineup early does not put an unstarted league in this week's email.
+      const leagues: any[] = inSeasonLeagues || []
+      const leagueIds = uniqueIds(leagues.map((league) => league.id))
 
       if (leagueIds.length) {
-        const { data: extraLeagues, error: extraLeaguesError } = lineupLeagueIds.some(
-          (leagueId) => !(inSeasonLeagues || []).some((league) => league.id === leagueId),
-        )
-          ? await supabase
-            .from('leagues')
-            .select('id, name, start_date, end_date, member_ids')
-            .in('id', lineupLeagueIds)
-          : { data: [], error: null }
-
-        if (extraLeaguesError) {
-          console.error('Error fetching scored leagues:', extraLeaguesError)
-          throw extraLeaguesError
-        }
-
-        const leaguesById = new Map<string, any>()
-        for (const league of [...(inSeasonLeagues || []), ...(extraLeagues || [])]) {
-          leaguesById.set(league.id, league)
-        }
-        const leagues = leagueIds.map((leagueId) => leaguesById.get(leagueId)).filter(Boolean)
         const memberIds = uniqueIds(leagues.flatMap((league) => league.member_ids || []))
 
         const [{ data: memberUsers, error: usersError }, { data: teams, error: teamsError }, { data: trades }] = await Promise.all([
@@ -544,7 +558,8 @@ serve(async (req) => {
             tradesByLeagueId.set(trade.league_id, existing)
           }
 
-          const scoredLineups = lineupsWithResults || []
+          const inSeasonIds = new Set(leagueIds)
+          const scoredLineups = (lineupsWithResults || []).filter((lineup) => inSeasonIds.has(lineup.league_id))
           const rosterByUserLeague = new Set(
             (teams || [])
               .filter((team) => team.user_id && team.league_id && teamHasRoster(team.player_ids))
@@ -571,48 +586,11 @@ serve(async (req) => {
             }
           }
 
-          const alreadySentResultsUserIds = new Set<string>()
-          const alreadySentResultsAddresses = new Set<string>()
-          const alreadySentRosterUserIds = new Set<string>()
-          const alreadySentRosterAddresses = new Set<string>()
-          if (!testEmail && (resultsByUser.size || remindersByUser.size)) {
-            const { data: previousEmails, error: previousEmailsError } = await supabase
-              .from('emails')
-              .select('user_id, to_email, metadata')
-              .in('status', ['sent', 'skipped'])
-              .in('metadata->>source', ['process_weekly_results', 'process_weekly_results_roster'])
-              .eq('metadata->>weekDate', tuesdayDate)
-
-            if (previousEmailsError) {
-              console.error('Error checking previously sent weekly results emails:', previousEmailsError)
-            } else {
-              for (const email of previousEmails || []) {
-                const source = email.metadata?.source
-                const address = typeof email.to_email === 'string' ? email.to_email.trim().toLowerCase() : ''
-                if (source === 'process_weekly_results_roster') {
-                  if (email.user_id) alreadySentRosterUserIds.add(email.user_id)
-                  if (address) alreadySentRosterAddresses.add(address)
-                } else {
-                  if (email.user_id) alreadySentResultsUserIds.add(email.user_id)
-                  if (address) alreadySentResultsAddresses.add(address)
-                }
-              }
-            }
-          }
-
-          const pendingResults = [...resultsByUser.values()].filter(({ user }) => {
-            if (testEmail) return true
-            const address = typeof user.email === 'string' ? user.email.trim().toLowerCase() : ''
-            return !alreadySentResultsUserIds.has(user.id) && !alreadySentResultsAddresses.has(address)
-          })
-          const pendingReminders = [...remindersByUser.values()].filter(({ user }) => {
-            if (testEmail) return true
-            const address = typeof user.email === 'string' ? user.email.trim().toLowerCase() : ''
-            return !alreadySentRosterUserIds.has(user.id) && !alreadySentRosterAddresses.has(address)
-          })
+          const pendingResults = [...resultsByUser.values()]
+          const pendingReminders = [...remindersByUser.values()]
 
           console.log(
-            `Sending weekly results emails to ${pendingResults.length} rostered users and ${pendingReminders.length} empty-roster reminders${testEmail ? ` (test_email=${testEmail})` : ''}`,
+            `Weekly results emails: ${pendingResults.length} rostered users and ${pendingReminders.length} empty-roster reminders eligible${testEmail ? ` (test_email=${testEmail})` : ''}`,
           )
 
           for (const { user, leagueIds: rosteredLeagueIds } of pendingResults) {
@@ -627,8 +605,12 @@ serve(async (req) => {
               finalLeaderboardsByLeagueId,
               rosteredLeagueIds,
             )
+            if (!testEmail && !(await claimWeeklyEmail(supabase, tuesdayDate, 'results', user.id))) {
+              emailsSkipped += 1
+              continue
+            }
             try {
-              await supabase.functions.invoke('send-resend-email', {
+              const { error: sendError } = await supabase.functions.invoke('send-resend-email', {
                 body: {
                   to: user.email,
                   subject,
@@ -651,6 +633,14 @@ serve(async (req) => {
                   },
                 },
               })
+              if (sendError) {
+                emailsFailed += 1
+                console.error(`Error sending email to ${user.email}:`, sendError)
+                if (!testEmail && sendError.name === 'FunctionsHttpError') {
+                  await releaseWeeklyEmail(supabase, tuesdayDate, 'results', user.id)
+                }
+                continue
+              }
               emailsSent += 1
               console.log(`Weekly results email sent to ${user.email}`)
             } catch (emailError) {
@@ -662,8 +652,12 @@ serve(async (req) => {
             if (!user.email) continue
             const { subject, htmlContent, textContent, leagueUrl } = createRosterReminderEmail(user, emptyLeagues)
             const primaryLeague = emptyLeagues[0]
+            if (!testEmail && !(await claimWeeklyEmail(supabase, tuesdayDate, 'roster', user.id))) {
+              emailsSkipped += 1
+              continue
+            }
             try {
-              await supabase.functions.invoke('send-resend-email', {
+              const { error: sendError } = await supabase.functions.invoke('send-resend-email', {
                 body: {
                   to: user.email,
                   subject,
@@ -689,6 +683,14 @@ serve(async (req) => {
                   },
                 },
               })
+              if (sendError) {
+                emailsFailed += 1
+                console.error(`Error sending roster reminder to ${user.email}:`, sendError)
+                if (!testEmail && sendError.name === 'FunctionsHttpError') {
+                  await releaseWeeklyEmail(supabase, tuesdayDate, 'roster', user.id)
+                }
+                continue
+              }
               emailsSent += 1
               console.log(`Roster reminder email sent to ${user.email}`)
             } catch (emailError) {
@@ -708,6 +710,8 @@ serve(async (req) => {
         lineup_week_start: lineupWeekStart,
         message: `Processed weekly results for ${tuesdayDate}`,
         emailsSent,
+        emailsSkipped,
+        emailsFailed,
         headToHead,
       }),
       {

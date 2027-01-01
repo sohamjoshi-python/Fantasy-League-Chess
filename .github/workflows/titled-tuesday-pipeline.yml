@@ -178,7 +178,7 @@ jobs:
           print(result)
           "
 
-      # The function skips addresses that already received this week's recap.
+      # Safe to run twice: the function records each send in weekly_email_sends and skips repeats.
       - name: Send weekly results emails
         env:
           SB_URL: ${{ secrets.SB_URL }}
